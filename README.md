@@ -1,5 +1,7 @@
 # Norns
 
+**Live demo:** https://aj-protzel.github.io/norns-showcase/ (live)
+
 A personal tracking system for a two-person household. It watches what arrives
 on its own (**bank transactions** and **email**) and shows it on one
 phone-friendly app: where the money went, what is worth converting and what the
