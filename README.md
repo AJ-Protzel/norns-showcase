@@ -37,7 +37,7 @@ flowchart LR
   mw --> db
   routine --> db
   chat[Claude chat skills<br/>accountant · secretary · wedding] <--> db
-  db -->|page_data&#40;&#41;| page[Static app<br/>page/]
+  db -->|"page_data()"| page[Static app<br/>page/]
 ```
 
 ## What the app shows
