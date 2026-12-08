@@ -11,8 +11,7 @@ needs a human.
 > real accounts. This copy carries the same app, sweeps, schema and database
 > functions. Every name, key, project id and row of personal data has been
 > taken out, and the app runs on an invented household (Alex and Sam) that is
-> built in the browser. **[Open the demo](https://aj-protzel.github.io/tracking-engine-showcase/)**,
-> or open `page/index.html` locally. Every card works: taps, renames,
+> built in the browser. Open `page/index.html` to try it. Every card works: taps, renames,
 > dismissals and edit mode behave as they do live, and a reload starts over.
 
 ## The rule it is built on
@@ -117,13 +116,6 @@ python -m http.server 8765 --directory page
 Supabase (Postgres, edge functions, `pg_cron`, Vault) · SimpleFIN · Google Apps
 Script · Web Push · Claude routines, Claude Haiku and skills with Gmail, Google
 Calendar and Supabase connectors · plain HTML, CSS and JavaScript, no build step.
-
-## History
-
-The page began as a Claude artifact reading the database through the viewer's
-own connector, then moved to a static site with its own sign-in. A rental
-listing sweep (RentCast, Apify and Gemini) ran until the household found a
-place and was retired; it is in this repository's history.
 
 ## License
 
