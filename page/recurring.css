@@ -1,0 +1,59 @@
+/* Recurring: paycheck, subscriptions, bills due and balances (recurring.js,
+   accounts.js), and the System Health popup (health.js). */
+
+.rec-list{list-style:none;margin:0;padding:0}
+.rec-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 0;
+  border:0;border-top:1px solid var(--line-2);background:none;font:inherit;
+  text-align:left;color:var(--ink)}
+.rec-list>li:first-child>.rec-row,.rec-list>.rec-row:first-child{border-top:0;padding-top:0}
+.rec-tap{cursor:pointer}
+.rec-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.rec-name{flex:1;font-size:15px}
+.rec-amt{flex:none;font-family:var(--body);font-weight:700;font-size:15px;
+  font-variant-numeric:tabular-nums;color:var(--ink)}
+.rec-amt.neg,.bal-sum.neg{color:var(--out)}
+.rec-soon{color:var(--warn);font-weight:700}
+.rec-big{font-family:var(--body);font-size:30px;line-height:1.15;font-weight:700;
+  letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rec-sub{font-size:13px;color:var(--ink-3);margin-top:2px}
+.rec-big+.rec-sub{margin-top:4px}
+.rec-big~.rec-list{margin-top:14px}
+.rec-sub-li+.rec-sub-li{border-top:1px solid var(--line-2)}
+.rec-sub-li .rec-row{border-top:0}
+.rec-months{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:0 0 12px}
+.rec-month{display:flex;flex-direction:column;font-family:var(--body);font-size:12px;
+  font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.rec-add{display:grid;grid-template-columns:1fr 84px;gap:8px;margin-top:14px}
+.rec-add input,.rec-add select{min-width:0;font:inherit;font-size:16px;color:var(--ink);
+  background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.rec-add input:first-child{grid-column:1}
+.rec-add button{grid-column:1/-1;padding:10px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  color:var(--on-ink);background:var(--ink);border:1px solid var(--ink);border-radius:999px}
+.rec-list+.blank+.rec-add{margin-top:12px}
+.rec-acts{display:flex;gap:8px;padding:0 0 12px}
+.rec-add-one{grid-template-columns:1fr auto}
+.rec-add-one button{grid-column:auto;padding:9px 18px}
+
+.bal-group{padding:14px 0;border-top:1px solid var(--line)}
+.bal-group:first-child{padding-top:0;border-top:0}
+.bal-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px;
+  list-style:none;cursor:default}
+.bal-head::-webkit-details-marker{display:none}
+.bal-head .cat-name{font-family:var(--display,inherit);font-size:17px;font-weight:700;color:var(--ink)}
+.bal-sum{font-family:var(--body);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
+.bal-sum.pos,.rec-amt.pos{color:var(--in)}
+.rec-side{flex:none;display:flex;flex-direction:column;align-items:flex-end}
+details.bal-group>.bal-head{cursor:pointer;margin:0}
+details.bal-group>.bal-head .cat-name::after{content:"\203A";display:inline-block;margin-left:8px;
+  transition:transform .15s}
+details.bal-group[open]>.bal-head{margin-bottom:6px}
+details.bal-group[open]>.bal-head .cat-name::after{transform:rotate(90deg)}
+
+/* System Health: a popup in the middle of the screen */
+.sheet-mid{top:50%;bottom:auto;left:16px;right:16px;max-width:520px;
+  transform:translateY(-50%);border-radius:16px;padding-bottom:12px;
+  box-shadow:0 20px 50px -16px rgba(54,48,42,.55);transition:opacity .2s ease}
+.sheet-mid.away{transform:translateY(-50%);opacity:0;pointer-events:none}
+.health-line{margin:10px 0 0;font-size:12px;color:var(--ink-3)}
+body.editing .sheet-mid{display:none!important}
+@media (prefers-reduced-motion:reduce){.sheet-mid{transition:none}}

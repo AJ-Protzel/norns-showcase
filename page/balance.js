@@ -56,6 +56,7 @@
   var FULL = ['January','February','March','April','May','June','July',
               'August','September','October','November','December'];
   var DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var ACCT_KINDS = ['credit', 'checking', 'savings'];
 
   var I = TEW.list();
   var active = 'all';
@@ -81,7 +82,7 @@
     var p = str.split('-');
     return new Date(+p[0], (+p[1]) - 1, +p[2]);
   }
-  /* whole dollars everywhere, cents cut off rather than rounded (2026-10-19) */
+  /* whole dollars everywhere, cents cut off rather than rounded */
   function money(n){
     var s = '$' + Math.trunc(Math.abs(n)).toLocaleString('en-US');
     return n < 0 ? '−' + s : s;
@@ -93,34 +94,27 @@
 
   function current(){ return months.length ? byMonth[months[mi]] : []; }
 
-  /* the rows the category filter lets through */
-  function picked(){
-    var all = current();
-    return active === 'all' ? all
-      : active === 'wedding' ? all.filter(function(r){ return r.wed; })
-      : all.filter(function(r){ return r.cat === active && !r.wed; });
+  /* a card with an account bar keeps its own account; the rows it sees are that
+     account's, so the category bar, bars and figures all follow it */
+  function ofAcct(v, rows){
+    return v.acct ? rows.filter(function(r){ return r.card === v.acct; }) : rows;
   }
 
-  /* --- bar graph: wedding, then everyday spend biggest first, then income ---
+  /* the rows the category filter lets through */
+  function picked(all){
+    return active === 'all' ? all
+      : all.filter(function(r){ return r.cat === active; });
+  }
+
+  /* --- bar graph: spend biggest first, then income ---
      Uncategorized has no bar: it says nothing about where the money went, and
      its charges are filed from Requires Action. They still count in Out.
-     A wedding charge leaves its category for one Wedding bar on top, set off
-     by a rule with the month's Out without it under that. Every bar is scaled
-     to the longest everyday bar or the income bar, whichever is longer, so a
-     venue deposit never shrinks the everyday bars to slivers.
-     Wedding money in (a guest's room reservation, a gift by Zelle) is income
-     like any other; a refund on a wedding purchase comes off the Wedding bar. */
+     Every bar is scaled to the longest spend bar or the income bar,
+     whichever is longer. */
   function buildCats(catBox, list){
     catBox.textContent = '';
-    var spend = {}, max = 0, wed = 0, inc = 0, every = 0;
+    var spend = {}, max = 0, inc = 0;
     list.forEach(function(r){
-      if(r.amt < 0 && !r.wed){ every += -r.amt; }
-      if(r.wed){
-        if(r.amt < 0){ wed += -r.amt; }
-        else if(r.cat === 'income' || r.cat === 'uncategorized'){ inc += r.amt; }
-        else { wed -= r.amt; }
-        return;
-      }
       if(r.cat === 'income'){ if(r.amt > 0){ inc += r.amt; } return; }
       if(r.amt < 0 && r.cat !== 'uncategorized'){
         spend[r.cat] = (spend[r.cat] || 0) + (-r.amt);
@@ -130,7 +124,6 @@
       .map(function(c){ return {tab: c, amt: spend[c], cls: 'cat'}; });
     bars.forEach(function(x){ if(x.amt > max){ max = x.amt; } });
     if(inc > max){ max = inc; }
-    if(wed > 0){ bars.unshift({tab: 'wedding', amt: wed, cls: 'cat wed', every: every}); }
     if(inc > 0){ bars.push({tab: 'income', amt: inc, cls: 'cat inc'}); }
 
     bars.forEach(function(x){
@@ -152,30 +145,22 @@
       b.appendChild(n); b.appendChild(bar); b.appendChild(amt);
       b.addEventListener('click', function(){ pick(c); });
       catBox.appendChild(b);
-      /* the number the Wedding bar exists for: Out without it, heading the rest */
-      if(x.every !== undefined){
-        var p = document.createElement('p');
-        p.className = 'cat-every';
-        p.textContent = 'Without wedding: ' + money(x.every);
-        catBox.appendChild(p);
-      }
     });
   }
 
   /* --- tab strip: All, then only the categories present that month.
      Uncategorized gets no tab: its charges are filed from Requires Action.
-     Wedding comes last, and a wedding charge counts under it alone. --- */
+     --- */
   function present(list){
     var seen = {};
     list.forEach(function(r){
-      var k = r.wed ? 'wedding' : r.cat;
-      seen[k] = (seen[k] || 0) + 1;
+      seen[r.cat] = (seen[r.cat] || 0) + 1;
     });
     return seen;
   }
   function buildTabs(tabBar, seen){
     tabBar.textContent = '';
-    var order = CANON.concat('wedding').filter(function(c){ return seen[c]; });
+    var order = CANON.filter(function(c){ return seen[c]; });
     [{k:'all', l:'All'}].concat(order.map(function(c){ return {k:c, l:c}; }))
       .forEach(function(t){
         var b = document.createElement('button');
@@ -189,6 +174,29 @@
       });
   }
 
+  /* --- account strip: All, then each account with a charge that month --- */
+  function buildAccts(box, rows, v){
+    box.textContent = '';
+    var seen = {}, names = [];
+    /* only real accounts: credit cards, checking and savings. Investments, Venmo
+       and the like stay in All. The sample rows carry no kind and all count. */
+    rows.forEach(function(r){
+      if(r.kind && ACCT_KINDS.indexOf(r.kind) < 0){ return; }
+      if(r.card && !seen[r.card]){ seen[r.card] = 1; names.push(r.card); }
+    });
+    names.sort();
+    [{k:'', l:'All'}].concat(names.map(function(n){ return {k:n, l:n}; }))
+      .forEach(function(t){
+        var b = document.createElement('button');
+        b.className = 'tab';
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(t.k === v.acct));
+        b.textContent = t.l;
+        b.addEventListener('click', function(){ v.acct = t.k; drawAll(); });
+        box.appendChild(b);
+      });
+  }
+
   /* --- the editor: rename a charge, or every charge from that merchant --- */
   /* Saved through page_rename, then every row is read again, so what shows
      is what the database now holds rather than the page's guess at it. */
@@ -196,7 +204,7 @@
     var same = TE.countByName(r.desc);
     var name = r.desc;
     var cat = r.cat;
-    var scope = same > 1 ? 'merchant' : 'txn';
+    var scope = 'txn';
 
     var box = document.createElement('div');
     box.className = 'txn-edit';
@@ -266,26 +274,6 @@
         scopes.appendChild(b);
       });
 
-    /* per charge whatever "Applies to" says: a merchant is never all wedding */
-    var wed = !!r.wed;
-    var b4 = document.createElement('div');
-    b4.className = 'ed-block';
-    var l4 = document.createElement('label');
-    l4.className = 'ed-lab'; l4.textContent = 'Wedding (this charge only)';
-    var wedBox = document.createElement('div');
-    wedBox.className = 'ed-chips';
-    var wedBtn = document.createElement('button');
-    wedBtn.className = 'ed-chip'; wedBtn.type = 'button';
-    wedBtn.textContent = 'wedding';
-    wedBtn.setAttribute('aria-pressed', String(wed));
-    wedBtn.addEventListener('click', function(){
-      wed = !wed;
-      wedBtn.setAttribute('aria-pressed', String(wed));
-    });
-    wedBox.appendChild(wedBtn);
-    b4.appendChild(l4); b4.appendChild(wedBox);
-    box.appendChild(b4);
-
     var acts = document.createElement('div');
     acts.className = 'ed-acts';
     var save = document.createElement('button');
@@ -293,6 +281,22 @@
     var cancel = document.createElement('button');
     cancel.className = 'ed-btn'; cancel.type = 'button'; cancel.textContent = 'Cancel';
     acts.appendChild(save); acts.appendChild(cancel);
+    /* the friends' site: a charge someone typed or imported can be removed */
+    if(r.manual && window.TEAPP){
+      var del = document.createElement('button');
+      del.className = 'ed-btn'; del.type = 'button'; del.textContent = 'Delete';
+      del.addEventListener('click', function(){
+        if(!window.confirm('Delete this charge?')){ return; }
+        del.disabled = true;
+        window.TERPC('page_txn_delete', {p_id: Number(r.id)}, function(err){
+          del.disabled = false;
+          if(err){ note.textContent = 'Could not delete: ' + err + '.'; return; }
+          v.openKey = '';
+          TEAPP.reload();
+        });
+      });
+      acts.appendChild(del);
+    }
     box.appendChild(acts);
 
     var note = document.createElement('p');
@@ -314,8 +318,7 @@
       note.textContent = 'Saving…';
       window.TESAVE({ txn_id: r.id, name: clean,
                       cat: cat === 'uncategorized' ? null : cat,
-                      whole: scope === 'merchant',
-                      wed: wed === !!r.wed ? undefined : wed }, function(err){
+                      whole: scope === 'merchant' }, function(err){
         save.disabled = false;
         if(err){ note.textContent = 'Could not save: ' + err + '.'; return; }
         v.openKey = '';
@@ -327,6 +330,11 @@
     input.focus();
     return box;
   }
+
+  /* the heatmap's day list opens the same editor under a charge */
+  window.TEEDIT = function(v, r, host, btn){
+    return editable ? buildEditor(v, r, host, btn) : null;
+  };
 
   /* --- the ledger, grouped by day, newest first. Which row's editor is
      open is each card's own, kept across rebuilds. --- */
@@ -345,8 +353,7 @@
     if(editable){
       var hint = document.createElement('p');
       hint.className = 'ed-hint';
-      hint.textContent = 'Tap a transaction to rename it, set its category '
-        + 'or mark it wedding. '
+      hint.textContent = 'Tap a transaction to rename it or set its category. '
         + 'Pending ones open once they settle.';
       ledger.appendChild(hint);
     }
@@ -385,8 +392,7 @@
         var mt = document.createElement('div');
         /* the card it went on, then its category */
         mt.className = 'txn-meta';
-        mt.textContent = (r.card ? r.card + ' · ' : '') + r.cat
-          + (r.wed ? ' · wedding' : '');
+        mt.textContent = (r.card ? r.card + ' · ' : '') + r.cat;
         main.appendChild(nm); main.appendChild(mt);
         var amt = document.createElement('div');
         amt.className = 'txn-amt' + (r.amt > 0 ? ' pos' : '');
@@ -422,10 +428,15 @@
 
   /* One card, whichever parts it has. */
   function draw(v){
-    var all = current(), key = months.length ? months[mi] : '';
+    var month = current(), key = months.length ? months[mi] : '';
+    if(v.accts){
+      if(v.acct && !month.some(function(r){ return r.card === v.acct; })){ v.acct = ''; }
+      buildAccts(v.accts, month, v);
+    }
+    var all = ofAcct(v, month);
     var seen = present(all);
     if(active !== 'all' && !seen[active]){ active = 'all'; }
-    var list = picked();
+    var list = picked(all);
 
     if(v.label){
       v.label.textContent = key ? monthName(key) : 'No transactions';
@@ -475,13 +486,13 @@
             ['Grocer', 'grocery', -96, 1], ['Grocer', 'grocery', -71, 8],
             ['Hardware', 'shopping', -45, 4], ['Fuel', 'gas', -40, 3],
             ['Payroll', 'income', 3000, 5]].map(function(x, i){
-      return {id: 's' + i, date: TEW.ago(x[3]), desc: x[0], cat: x[1], amt: x[2], wed: false, card: 'Card'};
+      return {id: 's' + i, date: TEW.ago(x[3]), desc: x[0], cat: x[1], amt: x[2], card: i % 2 ? 'Savings' : 'Checking'};
     });
   }
 
   function mount(root, c){
-    var v = {root: root, openKey: ''};
-    ['prev', 'next', 'label', 'in', 'out', 'net', 'tabs', 'cats', 'toggle',
+    var v = {root: root, openKey: '', acct: ''};
+    ['prev', 'next', 'label', 'in', 'out', 'net', 'accts', 'tabs', 'cats', 'toggle',
      'ledgerLabel', 'ledger', 'gap', 'n'].forEach(function(k){ v[k] = c.r(k); });
     if(c.sample){
       editable = false;
@@ -513,10 +524,10 @@
     return I.add(v);
   }
 
-  TEW.define('money.full', {type: 'Money', version: 'Whole card', title: 'Money', mount: mount});
-  TEW.define('money.figures', {type: 'Money', version: 'In, out and net', title: 'Month', mount: mount});
-  TEW.define('money.categories', {type: 'Money', version: 'Spend by category', title: 'Spend by Category', tab: 'Categories', mount: mount});
-  TEW.define('money.transactions', {type: 'Money', version: 'Transactions', title: 'Transactions', mount: mount});
+  TEW.define('money.full', {type: 'Money', version: 'Whole card', title: 'Monthly Money Overview', tab: 'Money', mount: mount});
+  TEW.define('money.figures', {type: 'Money', version: 'In, out and net', title: 'Month In, Out and Net', tab: 'Month', mount: mount});
+  TEW.define('money.categories', {type: 'Money', version: 'Spend by category', title: 'Monthly Spend by Category', tab: 'Categories', mount: mount});
+  TEW.define('money.transactions', {type: 'Money', version: 'Transactions', title: 'Transactions by Month and Account', tab: 'Transactions', mount: mount});
 
   TE.subscribe(function(){ load(); drawAll(); });
   load();
@@ -537,7 +548,7 @@
    runs smoothly from yellow the moment it passes to deep red at deep_red_at,
    $100: anything past that is a real problem or a big purchase. The same
    colour means the same money every week. Both numbers are typed under the
-   squares, saved in engine_settings. They also
+   squares, saved in norns_app_settings. They also
    colour the week totals: red once a week passes their total, green once a week
    has ended at or under it. A week still running that is under stays
    uncoloured — it has days left to go over in. */
@@ -688,9 +699,8 @@
         return desc.indexOf(m) !== -1;
       });
       d.txns.push({desc: r.desc, amt: net, was: -r.amt, backs: backs[r.id] || [],
-                   cat: r.cat, out: out, wed: !!r.wed});
-      /* wedding charges are listed but never count toward the day */
-      if(out || r.wed){ continue; }
+                   cat: r.cat, out: out, r: r});
+      if(out){ continue; }
       d.cat[r.cat] = (d.cat[r.cat] || 0) + net;
       d.total += net;
     }
@@ -712,11 +722,10 @@
     if(d.txns.length){
       var list = el('ul', 'day-txns');
       d.txns.slice().sort(function(a, b){ return b.amt - a.amt; }).forEach(function(t){
-        var li = el('li', 'day-txn' + (t.out || t.wed ? ' out' : ''));
+        var li = el('li', 'day-txn' + (t.out ? ' out' : ''));
         var name = el('span', 'day-txn-name', t.desc);
         name.appendChild(el('span', 'day-txn-meta', t.cat
-          + (t.wed ? ' · wedding, not counted'
-             : t.out ? ' · left out, over ' + whole(limit) : '')));
+          + (t.out ? ' · left out, over ' + whole(limit) : '')));
         t.backs.forEach(function(bk){
           name.appendChild(el('span', 'day-txn-meta day-txn-back',
             '\u2212' + money2(bk.amt) + ' ' + bk.desc + ', ' + short(parse(bk.date))));
@@ -729,6 +738,38 @@
         }
         amtEl.appendChild(document.createTextNode(t.backs.length ? money2(t.amt) : cents(t.amt)));
         li.appendChild(amtEl);
+        /* tap a charge to rename or recategorize it, as in the Month card */
+        if(window.TEEDIT && t.r && !v.sample){
+          var key = TE.keyOf(t.r);
+          li.classList.add('editable');
+          li.setAttribute('role', 'button');
+          li.tabIndex = 0;
+          var toggle = function(ev){
+            if(ev.target.closest && ev.target.closest('.txn-edit')){ return; }
+            var open = li.querySelector('.txn-edit');
+            if(v.openKey === key && open){
+              v.openKey = '';
+              open.remove();
+              li.classList.remove('open');
+              return;
+            }
+            var other = list.querySelector('.txn-edit');
+            if(other){ other.remove(); }
+            var lit = list.querySelector('.day-txn.open');
+            if(lit){ lit.classList.remove('open'); }
+            v.openKey = key;
+            window.TEEDIT(v, t.r, li, li);
+          };
+          li.addEventListener('click', toggle);
+          li.addEventListener('keydown', function(ev){
+            if(ev.target === li && (ev.key === 'Enter' || ev.key === ' ')){
+              ev.preventDefault(); toggle(ev);
+            }
+          });
+          list.appendChild(li);
+          if(v.openKey === key){ window.TEEDIT(v, t.r, li, li); }
+          return;
+        }
         list.appendChild(li);
       });
       detail.appendChild(list);
@@ -879,16 +920,16 @@
     }
   };
 
-  TEW.define('balance.spending', {type: 'Spending', version: 'Heatmap', title: 'Spending',
+  TEW.define('balance.spending', {type: 'Spending', version: 'Heatmap', title: 'Daily Spending, Last 4 Weeks', tab: 'Spending',
     mount: function(root, c){
       var v = {heat: c.r('heat'), legend: c.r('legend'), detail: c.r('detail'),
-               scroller: null, picked: '', boxes: null};
+               scroller: null, picked: '', boxes: null, openKey: '', sample: !!c.sample};
       if(c.sample){
         /* three weeks of made-up days, a few of them over the budget */
         var rows = [];
         for(var k = 0; k < 18; k++){
           rows.push({id: 's' + k, date: TEW.ago(k), desc: 'Shop', cat: ORDER[k % 3],
-                     amt: -[8, 22, 14, 41, 5, 30, 64][k % 7], wed: false});
+                     amt: -[8, 22, 14, 41, 5, 30, 64][k % 7]});
         }
         TEW.swap(function(){ return [days, since, span]; },
           function(o){ days = o[0]; since = o[1]; span = o[2]; },
@@ -904,7 +945,7 @@
 })();
 
 /* ---- card credits: cycle maths, sorting, and what has been claimed ----
-   The credits themselves are rows in accountant_credits, so this public file
+   The credits themselves are rows in norns_balance_credits, so this public file
    names no card and no benefit. Nothing here is tappable: a tap used to mark a
    credit used, which was a claim the page had no way to check.
 
@@ -1068,13 +1109,22 @@ var TECRED = (function(){
       var tail = ' · ends ' + MON[end.getMonth()] + ' ' + end.getDate();
       /* Where the claimed figure came from, so a number nobody recognises can
          be traced: a date means the accountant read it off the issuer's site. */
+      var stale = '';
       if(reported > 0 && reported >= (fed[def.id] || 0) && def.claimed_as_of){
         var on = parse(def.claimed_as_of);
         tail += ' · read ' + MON[on.getMonth()] + ' ' + on.getDate();
       } else if(!def.match){
         tail += ' · not on the statement';
+        /* Nothing on the statement can fill this credit in, and no reading
+           covers this cycle, so $0 claimed may only mean nobody has looked. */
+        if(!inCycle){
+          var seen = def.claimed_as_of ? parse(def.claimed_as_of) : null;
+          stale = ' · unchecked ' + (seen ?
+            'since ' + MON[seen.getMonth()] + ' ' + seen.getDate() : 'so far');
+        }
       }
       meta.appendChild(document.createTextNode(tail));
+      if(stale){ meta.appendChild(span('stale', stale)); }
 
       open += left;
       list.push({ row: row, end: end, amt: amt });
@@ -1088,7 +1138,7 @@ var TECRED = (function(){
     v.open.textContent = money(open) + ' open';
   }
 
-  TEW.define('balance.credits', {type: 'Credits', version: 'List', title: 'Credits',
+  TEW.define('balance.credits', {type: 'Credits', version: 'List', title: 'Card Credits Left to Use', tab: 'Credits',
     mount: function(root, c){
       var v = {body: c.r('body'), open: c.r('open')};
       if(c.sample){
@@ -1096,7 +1146,9 @@ var TECRED = (function(){
           [[{def: {id: 's1', name: 'Dining', card: 'Card', period: 'monthly', amt: 10,
                    claimed: 4, claimed_as_of: TEW.ago(0), match: 'x'}},
             {def: {id: 's2', name: 'Streaming', card: 'Card', period: 'monthly', amt: 20,
-                   claimed: 20, claimed_as_of: TEW.ago(0), match: 'x'}}], {}],
+                   claimed: 20, claimed_as_of: TEW.ago(0), match: 'x'}},
+            {def: {id: 's3', name: 'Rideshare', card: 'Card', period: 'monthly', amt: 25,
+                   claimed: 12, claimed_as_of: TEW.ago(45)}}], {}],
           function(){ draw(v, false); });
         return;
       }
@@ -1128,6 +1180,8 @@ var TECRED = (function(){
 
   return {
     set: function(defs, postings){ build(defs); feed(postings); render(); },
+    /* a Credits card is on a page; without one Credits Ending stays shut */
+    active: function(){ return I.size() > 0; },
     /* soonest first; the bigger credit first where two end together */
     due: function(){
       return due.slice().sort(function(a, b){

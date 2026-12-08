@@ -8,17 +8,17 @@
    through page_layout_set and cached on the device. edit.js changes it.
 
    Layout:
-     {v:1, pages:[{id, name, kind?, slots:[{id, w:[{id, t, s?}]}]}]}
+     {v:1, pages:[{id, name, slots:[{id, w:[{id, t, s?}]}]}]}
    A slot of one widget is a plain card; two or more is a swipe stack. t is a
-   widget id (alerts.todo, networth.trend ...), s its own settings. A page of
-   kind "wedding" is the wedding frame: no cards, never deleted.
+   widget id (alerts.todo, networth.trend ...), s its own settings.
    ========================================================================== */
 
 /* ---- the registry ---- */
 var TEW = (function(){
   var defs = {}, order = [];
 
-  /* spec: {type, version, title, tab?, mount(root, ctx) -> unmount?} */
+  /* spec: {type, version, title, tab?, push?, mount(root, ctx) -> unmount?}
+     push: true marks a card that has a push notification; only those add to the icon badge */
   function define(id, spec){
     spec.id = id;
     if(!defs[id]){ order.push(id); }
@@ -30,9 +30,16 @@ var TEW = (function(){
      stores new ones in the layout. With sample, the module draws it once
      from small made-up data instead (the gallery and edit mode), and never
      again: a sample is a picture of the card, not a live one. */
+  function nameOf(t){
+    var d = defs[t];
+    return window.TECARDS ? TECARDS.title(t, d.title) : d.title;
+  }
   function make(t, s, save, sample){
     var d = defs[t];
     var tpl = document.querySelector('template[data-w="' + t + '"]');
+    /* listed by the master artifact but not built yet: a placeholder, so a
+       layout holding it still draws and keeps it */
+    if((!d || !tpl) && window.TECARDS && TECARDS.has(t)){ return coming(t); }
     if(!d || !tpl){ return null; }
     var el = tpl.content.firstElementChild.cloneNode(true);
     el.setAttribute('data-w', t);
@@ -43,8 +50,69 @@ var TEW = (function(){
       save: save || function(){},
       r: function(name){ return el.querySelector('[data-r="' + name + '"]'); }
     };
+    /* the card's own name, tiny and grey above everything else. A sample has
+       the gallery's label instead. */
+    if(!sample){
+      var tag = document.createElement('p');
+      tag.className = 'card-tag';
+      tag.textContent = nameOf(t);
+      el.insertBefore(tag, el.firstChild);
+    }
     var un = d.mount(el, ctx);
     return {el: el, t: t, unmount: typeof un === 'function' ? un : function(){}};
+  }
+
+  /* the placeholder for a card the artifact lists and the app has no code for */
+  function coming(t){
+    var r = TECARDS.get(t);
+    var el = document.createElement('section');
+    el.className = 'card plain soon';
+    el.setAttribute('data-w', t);
+    var head = document.createElement('div');
+    head.className = 'card-head';
+    var h = document.createElement('h2');
+    h.textContent = r.title || t;
+    var n = document.createElement('span');
+    n.className = 'count';
+    n.textContent = 'Coming';
+    head.appendChild(h);
+    head.appendChild(n);
+    var body = document.createElement('div');
+    body.className = 'card-body';
+    var p = document.createElement('p');
+    p.className = 'all-clear';
+    p.textContent = r.blurb || 'Not built yet.';
+    body.appendChild(p);
+    el.appendChild(head);
+    el.appendChild(body);
+    return {el: el, t: t, unmount: function(){}};
+  }
+
+  /* Which card types have something waiting (a badge). A module sets it for
+     its own type; the layout paints a red dot on every live card of that type
+     and on the tab of the page holding it. */
+  var alerts = {};
+  function setAlert(t, on){
+    on = !!on;
+    if(alerts[t] === on){ return; }
+    alerts[t] = on;
+    document.dispatchEvent(new Event('tealert'));
+  }
+  function alerting(t){ return !!alerts[t]; }
+
+  /* The one hook a card calls when what it has waiting changes:
+       TEW.signal('my.card', {dot: true, badge: 3})
+     dot paints the red dot on the card and its page tab; badge is the number
+     this card adds to the home-screen icon (omit it to add none). A card never
+     touches the dot, the tab or the icon itself. Call it with {} when clear.
+     The icon counts a card only when its definition says push: true (it has a
+     push notification) and a copy of it is on a page. */
+  function signal(t, s){
+    s = s || {};
+    setAlert(t, s.dot != null ? s.dot : (s.badge || 0) > 0);
+    var d = defs[t];
+    var counts = !!(d && d.push && window.TELAYOUT && TELAYOUT.has(t));
+    if(window.TEBADGE){ TEBADGE.set(t, counts ? (s.badge || 0) : 0); }
   }
 
   /* the instances a module draws into; add() returns the remover */
@@ -83,8 +151,8 @@ var TEW = (function(){
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
 
-  return {define: define, defs: defs, order: order, make: make, list: list, shown: shown,
-          swap: swap, ago: ago};
+  return {define: define, defs: defs, order: order, make: make, name: nameOf, list: list, shown: shown,
+          swap: swap, ago: ago, setAlert: setAlert, alerting: alerting, signal: signal};
 })();
 
 /* ---- the layout itself ---- */
@@ -97,14 +165,22 @@ var TELAYOUT = (function(){
   /* Exactly the app as it was before layouts, so nothing changes for anyone
      until they edit. */
   function defaults(){
+    /* the friends' site starts with the cards that work from a bank feed alone */
+    if(window.NORNS_SITE && NORNS_SITE.signup){
+      return {v: VERSION, pages: [
+        {id: 'home', name: 'Home', slots: [one('alerts.todo')]},
+        {id: 'balance', name: 'Balance', slots: [one('balance.spending'), one('money.full')]},
+        {id: 'wallet', name: 'Wallet', slots: [
+          {id: uid('s'), w: [{id: uid('c'), t: 'networth.total'}, {id: uid('c'), t: 'networth.trend'}]}]}
+      ]};
+    }
     return {v: VERSION, pages: [
       {id: 'alerts', name: 'Alerts', slots: [one('alerts.action'), one('alerts.highlights'), one('alerts.todo'),
         one('alerts.settlements'), one('alerts.jobs')]},
       {id: 'balance', name: 'Balance', slots: [one('balance.spending'), one('money.full'),
         one('balance.credits')]},
       {id: 'wallet', name: 'Wallet', slots: [one('fx.exchange'),
-        {id: uid('s'), w: [{id: uid('c'), t: 'networth.total'}, {id: uid('c'), t: 'networth.trend'}]}]},
-      {id: 'wedding', name: 'Wedding', kind: 'wedding'}
+        {id: uid('s'), w: [{id: uid('c'), t: 'networth.total'}, {id: uid('c'), t: 'networth.trend'}]}]}
     ]};
   }
 
@@ -114,7 +190,7 @@ var TELAYOUT = (function(){
      falls back to the defaults. */
   function normalize(L){
     if(!L || typeof L !== 'object' || !Array.isArray(L.pages)){ return defaults(); }
-    var seen = {}, wed = false, pages = [];
+    var seen = {}, pages = [];
     function fresh(id, p){
       id = typeof id === 'string' && id && id.length < 40 ? id : uid(p);
       while(seen[id]){ id = uid(p); }
@@ -122,19 +198,13 @@ var TELAYOUT = (function(){
       return id;
     }
     L.pages.forEach(function(p){
-      if(!p || typeof p !== 'object'){ return; }
+      /* the old Wedding page: a saved layout may still list it */
+      if(!p || typeof p !== 'object' || p.kind === 'wedding'){ return; }
       var name = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Page';
-      if(p.kind === 'wedding'){
-        if(wed){ return; }
-        wed = true;
-        seen.wedding = true;
-        pages.push({id: 'wedding', name: name, kind: 'wedding'});
-        return;
-      }
       var slots = [];
       (Array.isArray(p.slots) ? p.slots : []).forEach(function(s){
         if(!s || !Array.isArray(s.w)){ return; }
-        var w = s.w.filter(function(x){ return x && TEW.defs[x.t]; }).map(function(x){
+        var w = s.w.filter(function(x){ return x && (TEW.defs[x.t] || (window.TECARDS && TECARDS.has(x.t))); }).map(function(x){
           var o = {id: fresh(x.id, 'c'), t: x.t};
           if(x.s && typeof x.s === 'object'){ o.s = x.s; }
           return o;
@@ -143,7 +213,7 @@ var TELAYOUT = (function(){
       });
       pages.push({id: fresh(p.id, 'p'), name: name, slots: slots});
     });
-    if(!pages.some(function(p){ return p.kind !== 'wedding'; })){
+    if(!pages.length){
       pages.unshift({id: uid('p'), name: 'Home', slots: []});
     }
     return {v: VERSION, pages: pages};
@@ -152,7 +222,7 @@ var TELAYOUT = (function(){
   var L = null, user = '', current = '', saveTimer = null;
   var live = {};     /* widget instance id -> {el, t, unmount} */
   var stacks = {};   /* slot id -> stack element */
-  var pagesBox, strip, chrome, signout;
+  var pagesBox, strip, chrome;
 
   function cacheKey(){ return 'te.layout.' + (user || 'anon'); }
   function cache(){
@@ -190,7 +260,6 @@ var TELAYOUT = (function(){
         });
       }
       b.querySelector('.ptab-name').textContent = p.name;
-      b.classList.toggle('fixed', p.kind === 'wedding');
       delete tabs[p.id];
       strip.insertBefore(b, plus);
     });
@@ -229,6 +298,10 @@ var TELAYOUT = (function(){
       el = document.createElement('section');
       el.className = 'card plain stack';
       el.setAttribute('data-sid', slot.id);
+      /* a stack shows the name of the card it has open, above the names */
+      el._tag = document.createElement('p');
+      el._tag.className = 'card-tag';
+      el.appendChild(el._tag);
       var head = document.createElement('div');
       head.className = 'nw-tabs stack-tabs';
       el.appendChild(head);
@@ -260,6 +333,7 @@ var TELAYOUT = (function(){
     var ms = members(el);
     if(i < 0 || i >= ms.length){ return; }
     el._at = i;
+    if(el._tag){ el._tag.textContent = TEW.name(ms[i].getAttribute('data-w')); }
     ms.forEach(function(m, k){ m.classList.toggle('stack-off', k !== i); });
     Array.prototype.forEach.call(el.querySelectorAll('.stack-tabs .nw-tab'), function(b, k){
       b.setAttribute('aria-pressed', String(k === i));
@@ -301,7 +375,7 @@ var TELAYOUT = (function(){
     var pill = document.createElement('span');
     pill.className = 'count';
     head.appendChild(pill);
-    place(el, ms.map(function(m){ return m.el; }), 1);
+    place(el, ms.map(function(m){ return m.el; }), 2);
     if(el._at >= ms.length){ el._at = 0; }
     turn(el, el._at);
   }
@@ -331,12 +405,16 @@ var TELAYOUT = (function(){
 
   function draw(){
     drawStrip();
-    var used = {}, usedStacks = {}, firstCards = null;
-    var wedPage = pagesBox.querySelector('.page[data-kind="wedding"]');
+    var used = {}, usedStacks = {}, firstCards = null, fxDone = false;
     L.pages.forEach(function(p){
-      if(p.kind === 'wedding'){ return; }
       var el = pageEl(p), nodes = [];
-      if(!firstCards){ firstCards = el; nodes.push(chrome); }
+      /* the chrome (notifications flip and ask buttons) stays out of the pages;
+         owner-settings.js moves it into Settings */
+      if(!firstCards){ firstCards = el; }
+      /* the "best time to transfer" banner sits on the first page with an Exchange card */
+      if(!fxDone && $('fxAlert') && p.slots.some(function(s){
+        return s.w.some(function(w){ return w.t === 'fx.exchange'; });
+      })){ fxDone = true; nodes.push($('fxAlert')); }
       p.slots.forEach(function(s){
         var ms = s.w.map(function(w){ used[w.id] = true; return mountOne(w); })
           .filter(Boolean);
@@ -348,15 +426,13 @@ var TELAYOUT = (function(){
         nodes.push(st);
       });
       if(!p.slots.length){ nodes.push(emptyNote()); }
-      if(el === firstCards){ nodes.push(signout); }
       place(el, nodes, 0);
       el.classList.toggle('empty', !p.slots.length);
     });
-    /* pages no longer in the layout; the wedding frame is kept (moving or
-       dropping an iframe reloads it), only hidden */
+    /* pages no longer in the layout */
     Array.prototype.forEach.call(pagesBox.querySelectorAll('.page[data-pid]'), function(el){
       var id = el.getAttribute('data-pid');
-      if(!L.pages.some(function(p){ return p.id === id && p.kind !== 'wedding'; })){ el.remove(); }
+      if(!L.pages.some(function(p){ return p.id === id; })){ el.remove(); }
     });
     for(var k in live){
       if(!used[k]){ live[k].unmount(); live[k].el.remove(); delete live[k]; }
@@ -364,7 +440,6 @@ var TELAYOUT = (function(){
     for(var s in stacks){
       if(!usedStacks[s]){ stacks[s]._mirror.disconnect(); stacks[s].remove(); delete stacks[s]; }
     }
-    if(wedPage && !L.pages.some(function(p){ return p.kind === 'wedding'; })){ wedPage.hidden = true; }
     show(current || L.pages[0].id, true);
     document.dispatchEvent(new Event('telayout'));
   }
@@ -389,9 +464,7 @@ var TELAYOUT = (function(){
     var changedPage = p.id !== current;
     current = p.id;
     Array.prototype.forEach.call(pagesBox.querySelectorAll('.page'), function(el){
-      var match = p.kind === 'wedding' ? el.getAttribute('data-kind') === 'wedding'
-        : el.getAttribute('data-pid') === p.id;
-      el.hidden = !match;
+      el.hidden = el.getAttribute('data-pid') !== p.id;
     });
     Array.prototype.forEach.call(strip.querySelectorAll('.ptab[data-pid]'), function(b){
       var on = b.getAttribute('data-pid') === p.id;
@@ -406,9 +479,36 @@ var TELAYOUT = (function(){
        is sticky, so its offsetTop follows the scroll.) */
     if(!quiet){ window.scrollTo(0, 0); }
     if(changedPage || !quiet){
-      document.dispatchEvent(new CustomEvent('tepage', {detail: {id: p.id, kind: p.kind || ''}}));
+      document.dispatchEvent(new CustomEvent('tepage', {detail: {id: p.id}}));
     }
   }
+
+  /* ---- the red dots ----
+     A card with a badge, and the tab of the page it is on, get a small red dot
+     at the top left. A card in a swipe stack puts it on the stack. */
+  function paintDots(){
+    if(!L){ return; }
+    var onPage = {};
+    var cards = {}, stackOn = {};
+    L.pages.forEach(function(p){
+      (p.slots || []).forEach(function(s){
+        s.w.forEach(function(w){
+          var m = live[w.id];
+          if(!m){ return; }
+          var on = TEW.alerting(w.t);
+          var st = s.w.length > 1 ? stacks[s.id] : null;
+          if(st){ stackOn[s.id] = stackOn[s.id] || on; st.classList.toggle('alerting', !!stackOn[s.id]); }
+          else { m.el.classList.toggle('alerting', on); }
+          if(on){ onPage[p.id] = true; }
+        });
+      });
+    });
+    Array.prototype.forEach.call(strip.querySelectorAll('.ptab[data-pid]'), function(b){
+      b.classList.toggle('alerting', !!onPage[b.getAttribute('data-pid')]);
+    });
+  }
+  document.addEventListener('tealert', paintDots);
+  document.addEventListener('telayout', paintDots);
 
   /* ---- saving ---- */
   function save(){
@@ -443,7 +543,6 @@ var TELAYOUT = (function(){
     pagesBox = $('pages');
     strip = $('ptabs');
     chrome = $('chrome');
-    signout = $('signout');
     strip.querySelector('.ptab-add').addEventListener('click', function(){
       if(window.TEEDIT){ TEEDIT.newPage(); }
     });
@@ -476,6 +575,8 @@ var TELAYOUT = (function(){
     },
     uid: uid,
     live: function(cid){ return live[cid]; },
+    /* is a live copy of this card type on a page? */
+    has: function(t){ for(var k in live){ if(live[k].t === t){ return true; } } return false; },
     stack: function(sid){ return stacks[sid]; },
     turn: turn
   };

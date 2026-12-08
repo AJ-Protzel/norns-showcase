@@ -72,6 +72,10 @@
 .mn-bar span{background:var(--in)}
 
 /* ===== the nudge over Requires Action on Alerts ===== */
-.fx-alert{display:block;width:100%;text-align:left;font:inherit;font-size:14px;
-  font-weight:600;cursor:pointer;color:var(--in);background:var(--in-soft);
+.fx-alert{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;box-sizing:border-box;text-align:left;font-size:14px;
+  font-weight:600;color:var(--in);background:var(--in-soft);
   border:1px solid var(--in);border-radius:12px;padding:11px 14px}
+.fx-alert[hidden]{display:none}
+.fx-alert-x{flex:none;font:inherit;font-size:20px;line-height:1;cursor:pointer;
+  color:inherit;background:none;border:none;padding:0 2px}

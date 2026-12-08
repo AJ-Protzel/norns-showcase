@@ -15,20 +15,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Karla:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Averia+Serif+Libre:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=7">
-<link rel="stylesheet" href="alerts.css?v=5">
-<!-- Food is cut off: see "Bringing Food back" in the README -->
-<!-- <link rel="stylesheet" href="food.css"> -->
-<link rel="stylesheet" href="balance.css?v=5">
+<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="alerts.css?v=13">
+<link rel="stylesheet" href="balance.css?v=6">
 <link rel="stylesheet" href="wallet.css?v=4">
-<link rel="stylesheet" href="wedding.css?v=11">
-<link rel="stylesheet" href="wedding-tabs.css?v=6">
+<link rel="stylesheet" href="recurring.css?v=4">
 
+<link rel="stylesheet" href="settings.css?v=5">
 </head>
 <body>
 
 <div id="signin" class="signin" hidden>
-  <p class="date">Private</p>
+  <p class="date" id="signinLabel"></p>
   <h1>Norns</h1>
   <form id="signinForm">
     <label>Email<input id="email" type="email" autocomplete="username" autocapitalize="off" required></label>
@@ -36,7 +34,17 @@
     <button id="signinBtn" type="submit">Sign in</button>
     <p class="msg" id="signinMsg"></p>
     <p class="hint">You stay signed in on this device until you sign out.</p>
+    <button type="button" class="switch" id="signupSwitch" hidden>Create account</button>
   </form>
+</div>
+
+<div id="waiting" class="signin" hidden>
+  <h1>Norns</h1>
+  <p class="wait-text">Your account is waiting for approval.</p>
+  <div class="wait-acts">
+    <button type="button" id="waitCheck">Check again</button>
+    <button type="button" class="switch" id="waitOut">Sign out</button>
+  </div>
 </div>
 
 <div class="wrap" id="app" hidden>
@@ -51,20 +59,12 @@
   <button type="button" class="ptab ptab-add" aria-label="New page"><span aria-hidden="true">+</span></button>
 </nav>
 
-<main id="pages">
-  <!-- ============ WEDDING ============ -->
-  <!-- The wedding's crew sheet, straight from its public site in a frame
-       (here the invented wedding-tracker demo).
-       wedding.js adds a strip above it with the private tabs (Costs and
-       Shopping), drawn here in the app, never in the shared sheet. Not a
-       card: the layout only places its tab. It stays here, because moving a
-       frame reloads it. -->
-  <div class="page" data-page="wedding" data-kind="wedding" hidden>
-  <div id="wed">
-    <iframe class="sheet" src="https://aj-protzel.github.io/wedding-tracker/" title="Wedding Tracker" loading="lazy"></iframe>
-  </div>
-  </div>
-</main>
+<section class="card plain approvals" id="approvals" hidden>
+  <div class="card-head"><h2>Waiting for approval</h2><span class="count" id="approvalCount"></span></div>
+  <div class="card-body"><ul class="approve-list" id="approvalList"></ul></div>
+</section>
+
+<main id="pages"></main>
 
 <!-- Page chrome, not cards: layout.js puts these at the top and foot of the
      first page of cards. -->
@@ -72,15 +72,18 @@
   <div class="chrome" id="chrome">
     <!-- Shown only in the home-screen app, and only until notifications are
          allowed or refused: iOS draws the icon badge only with that permission. -->
-    <button type="button" class="badge-ask" id="badgeAsk" hidden>Show the count on the home-screen icon</button>
-    <button type="button" class="badge-ask" id="pushAsk" hidden>Get alerts on this phone</button>
-    <!-- free-plan headroom: Cloudflare builds this month, database size -->
-    <p class="usage" id="usageLine" hidden></p>
-    <!-- set by wallet.js when either transfer is at its best; a tap opens the
-         first page holding an Exchange card -->
-    <button type="button" class="fx-alert" id="fxAlert" hidden></button>
+    <button type="button" class="badge-ask set-btn" id="badgeAsk">Show count on app icon</button>
+    <button type="button" class="badge-ask set-btn" id="pushAsk">Enable push notifications</button>
+    <!-- flip: notifications on or off on this phone (badge and push) -->
+    <div class="notify-flip"><span>Allow notifications on this phone</span>
+      <button type="button" role="switch" id="notifySwitch" aria-checked="true" aria-label="Allow notifications on this phone"></button></div>
   </div>
-  <button class="signout" id="signout" type="button">Reset the demo</button>
+  <!-- set by wallet.js when either transfer is at its best; layout.js puts it at
+       the top of the page holding the Exchange card. The x hides it for the day. -->
+  <div class="fx-alert" id="fxAlert" hidden>
+    <span class="fx-alert-text" id="fxAlertText"></span>
+    <button type="button" class="fx-alert-x" id="fxAlertX" aria-label="Dismiss">&times;</button>
+  </div>
 </div>
 
 <!-- ======================================================================
@@ -89,11 +92,10 @@
      copy, never by id, because a card can be on screen more than once.
      ====================================================================== -->
 
-<!-- Requires Action: Claude's list, problems, uncategorized charges, credits running out -->
+<!-- Requires Action: Claude's list and the problems. Uncategorized charges and credits running out are the Categorize and Credits Ending sheets (alerts.js), not rows here. -->
 <template data-w="alerts.action">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Requires Action</h2>
+    <div class="card-head bare">
       <span class="count act" data-r="count">0</span>
     </div>
     <div class="card-body">
@@ -104,13 +106,12 @@
   </section>
 </template>
 
-<!-- To Do: secretary_todos, list = 'todo', with list = 'backlog' behind a
+<!-- To Do: norns_alerts_todos, list = 'todo', with list = 'backlog' behind a
      second tab. A tap crosses an item off, or back on; one still crossed off
      when the next sweep runs is cleared. -->
 <template data-w="alerts.todo">
   <section class="card plain">
-    <div class="card-head">
-      <h2>To Do</h2>
+    <div class="card-head bare">
       <span class="count" data-r="count">0</span>
     </div>
     <div class="card-body">
@@ -135,8 +136,7 @@
      One row per sender, newest first, kept 7 days or until dismissed. -->
 <template data-w="alerts.highlights">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Highlights</h2>
+    <div class="card-head bare">
       <span class="count" data-r="count">0</span>
     </div>
     <div class="card-body">
@@ -146,12 +146,28 @@
   </section>
 </template>
 
+<!-- Mail Check: what the mail sweep labeled in the last 7 days, for him to check.
+     Each label is a dropdown; Save saves the rows in the view: unchanged ones approved, changed ones recorded as corrections. -->
+<template data-w="alerts.mailcheck">
+  <section class="card plain mc-card">
+    <div class="stick">
+      <div class="card-head bare">
+        <button type="button" class="file-opt mc-all" data-r="save">Save</button>
+      </div>
+      <div class="tabs" data-r="tabs" role="group" aria-label="Filter by label"></div>
+    </div>
+    <div class="card-body">
+      <ul class="mc" data-r="list"></ul>
+      <p class="blank" data-r="empty">Nothing to check.</p>
+    </div>
+  </section>
+</template>
+
 <!-- Settlements: class actions he likely qualifies for. Only what he can
      still act on shows. Claims are filed by hand, never by the sweep. -->
 <template data-w="alerts.settlements">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Settlements</h2>
+    <div class="card-head bare">
       <span class="count" data-r="count">0</span>
     </div>
     <div class="card-body">
@@ -161,12 +177,9 @@
   </section>
 </template>
 
-<!-- Job Tracking: all-time counts from secretary_job_events -->
+<!-- Job Tracking: all-time counts from norns_alerts_job_events -->
 <template data-w="alerts.jobs">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Job Tracking</h2>
-    </div>
     <div class="card-body">
       <div class="jobs">
         <div class="job-row"><span class="job-name">Applications</span><span class="job-n" data-r="apps">&mdash;</span></div>
@@ -178,12 +191,9 @@
 </template>
 
 <!-- Spending: the heatmap. Its defaults are in #budget below; the numbers
-     typed under the squares (engine_settings) win. -->
+     typed under the squares (norns_app_settings) win. -->
 <template data-w="balance.spending">
   <section class="card plain budget-card">
-    <div class="card-head">
-      <h2>Spending</h2>
-    </div>
     <div class="card-body">
       <div class="bud-heat" data-r="heat" role="group" aria-label="Spend by day"></div>
       <div class="heat-legend" data-r="legend"></div>
@@ -208,6 +218,7 @@
         <div class="fig out"><div class="fig-label">Out</div><div class="fig-val" data-r="out">$0</div></div>
         <div class="fig net"><div class="fig-label">Net</div><div class="fig-val" data-r="net">$0</div></div>
       </div>
+      <div class="tabs accts" data-r="accts" role="group" aria-label="Filter by account"></div>
       <div class="tabs" data-r="tabs" role="group" aria-label="Filter by category"></div>
     </div>
     <div class="card-body">
@@ -241,9 +252,6 @@
 
 <template data-w="money.categories">
   <section class="card plain money-card money-part">
-    <div class="card-head">
-      <h2>Spend by Category</h2>
-    </div>
     <div class="monthnav">
       <button class="mnav" data-r="prev" type="button" aria-label="Earlier month">&lsaquo;</button>
       <button class="mnav-mid" data-r="label" type="button" aria-label="Jump to the latest month">&nbsp;</button>
@@ -258,8 +266,7 @@
 
 <template data-w="money.transactions">
   <section class="card plain money-card money-part">
-    <div class="card-head">
-      <h2>Transactions</h2>
+    <div class="card-head bare">
       <span class="count" data-r="n">0</span>
     </div>
     <div class="monthnav">
@@ -267,6 +274,7 @@
       <button class="mnav-mid" data-r="label" type="button" aria-label="Jump to the latest month">&nbsp;</button>
       <button class="mnav" data-r="next" type="button" aria-label="Later month">&rsaquo;</button>
     </div>
+    <div class="tabs accts" data-r="accts" role="group" aria-label="Filter by account"></div>
     <div class="tabs" data-r="tabs" role="group" aria-label="Filter by category"></div>
     <div class="card-body">
       <p class="caveat gap-note" data-r="gap" hidden></p>
@@ -278,8 +286,7 @@
 <!-- Credits: read-only, what has been claimed this cycle -->
 <template data-w="balance.credits">
   <section class="card plain credits-card">
-    <div class="card-head">
-      <h2>Credits</h2>
+    <div class="card-head bare">
       <span class="count" data-r="open">&nbsp;</span>
     </div>
     <div class="card-body">
@@ -293,8 +300,7 @@
      keeps its own pair. -->
 <template data-w="fx.exchange">
   <section class="card plain">
-    <div class="card-head">
-      <h2 data-r="title">USD to CAD</h2>
+    <div class="card-head bare">
       <span class="count" data-r="asof" hidden></span>
     </div>
     <div class="card-body">
@@ -331,8 +337,7 @@
      against debts, and its trend; the default layout stacks the two. -->
 <template data-w="networth.total">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Net Worth</h2>
+    <div class="card-head bare">
       <span class="count" data-r="asof">&nbsp;</span>
     </div>
     <div class="card-body">
@@ -349,8 +354,7 @@
 
 <template data-w="networth.trend">
   <section class="card plain">
-    <div class="card-head">
-      <h2>Net Worth Trend</h2>
+    <div class="card-head bare">
       <span class="count" data-r="asof">&nbsp;</span>
     </div>
     <div class="card-body">
@@ -372,6 +376,76 @@
   </section>
 </template>
 
+<!-- Paycheck: found from the income that comes most often (recurring.js). Late
+     or short puts the red dot on it. -->
+<template data-w="balance.paycheck">
+  <section class="card plain">
+    <div class="card-head bare">
+      <span class="count" data-r="state" hidden></span>
+    </div>
+    <div class="card-body" data-r="body"></div>
+  </section>
+</template>
+
+<!-- Subscriptions: monthly and yearly charges found in the bank rows, plus the
+     merchants he confirmed (norns_balance_merchant_categories.subscription).
+     A tap opens the last six months of that one, with Confirm and Remove. -->
+<template data-w="alerts.subs">
+  <section class="card plain">
+    <div class="card-head bare">
+      <span class="count" data-r="count" hidden></span>
+    </div>
+    <div class="card-body">
+      <div data-r="body"></div>
+      <form class="rec-add rec-add-one" data-r="form">
+        <input data-r="name" type="text" list="subNames" maxlength="80" placeholder="Add a subscription by charge name" autocomplete="off" aria-label="Charge name">
+        <datalist id="subNames" data-r="names"></datalist>
+        <button type="submit">Add</button>
+      </form>
+      <p class="file-lab" data-r="msg"></p>
+    </div>
+  </section>
+</template>
+
+<!-- Bills Due: the bills typed in here (norns_alerts_bills), the monthly utility
+     charges found in the bank rows, and the bill items the mail raised. -->
+<template data-w="alerts.bills">
+  <section class="card plain">
+    <div class="card-head bare">
+      <span class="count" data-r="count" hidden></span>
+    </div>
+    <div class="card-body">
+      <ul class="rec-list" data-r="list"></ul>
+      <p class="blank" data-r="empty">Nothing due. Add one below, or it appears once a monthly bill is found.</p>
+      <form class="rec-add" data-r="form">
+        <input data-r="name" type="text" maxlength="80" placeholder="Remind me to pay" autocomplete="off" aria-label="Bill name">
+        <input data-r="amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$" aria-label="Amount">
+        <input data-r="due" type="date" aria-label="Due date">
+        <select data-r="repeat" aria-label="Repeats">
+          <option value="once">Once</option>
+          <option value="monthly">Monthly</option>
+          <option value="yearly">Yearly</option>
+        </select>
+        <button type="submit">Add</button>
+      </form>
+      <p class="file-lab" data-r="msg"></p>
+    </div>
+  </section>
+</template>
+
+<!-- Balances: every linked account right now, grouped (accounts.js) -->
+<template data-w="balance.accounts">
+  <section class="card plain">
+    <div class="card-head bare">
+      <span class="count" data-r="net" hidden></span>
+    </div>
+    <div class="card-body">
+      <div class="errbar" data-r="err" hidden></div>
+      <div data-r="body"></div>
+    </div>
+  </section>
+</template>
+
 <!-- Spending's defaults. leave_out_over drops any single charge above that
      size from the squares and totals: a suit or a wedding's flowers is not a
      treat. always_count names merchants exempt from it, matched anywhere in
@@ -380,47 +454,26 @@
      day's even share of their weekly total is the middle shade. How each
      figure was built is in the README. deep_red_at is where the colour past
      the budget reaches deep red. The numbers typed under the squares
-     (engine_settings) win over both. -->
+     (norns_app_settings) win over both. -->
 <script type="application/json" id="budget">
 {"caps": {"dining": 25, "grocery": 110, "shopping": 25}, "weeks": 4, "since": "2026-08-01",
  "leave_out_over": 99, "always_count": ["costco"],
  "deep_red_at": 100}
 </script>
 
-<!-- Food is cut off: see "Bringing Food back" in the README. Its markup is
-     kept here as it was; food.js still finds it by id, so it has to become
-     widgets before it comes back. Intake has no target line and should not
-     have one (2026-09-14): the only reference is each person's own
-     average. The doctor's recommendation is written on request only. -->
-<template id="food-markup">
-  <section class="card plain" id="intakeCard">
-    <div class="card-head">
-      <h2>Intake</h2>
-      <span class="count" id="intakeCount">14 days</span>
-    </div>
-    <div class="card-body">
-      <div id="intakeBody"><p class="blank">Loading&hellip;</p></div>
-    </div>
-  </section>
-  <section class="card plain" id="recCard">
-    <div class="card-head">
-      <h2>Doctor's Recommendation</h2>
-    </div>
-    <div class="card-body">
-      <div id="recBody"><p class="blank">Loading&hellip;</p></div>
-    </div>
-  </section>
-</template>
 </div>
 
-<script src="demo-data.js"></script>
-<script src="data.js?v=4"></script>
-<script src="layout.js?v=3"></script>
-<script src="alerts.js?v=5"></script>
-<!-- <script src="food.js"></script>  Food is cut off: see the README -->
-<script src="balance.js?v=6"></script>
-<script src="wallet.js?v=7"></script>
-<script src="wedding.js?v=24"></script>
-<script src="edit.js?v=3"></script>
+<script src="demo-data.js?v=2"></script>
+<script src="data.js?v=16"></script>
+<script src="cards.js?v=2"></script>
+<script src="layout.js?v=9"></script>
+<script src="alerts.js?v=24"></script>
+<script src="balance.js?v=12"></script>
+<script src="wallet.js?v=10"></script>
+<script src="recurring.js?v=3"></script>
+<script src="accounts.js?v=7"></script>
+<script src="health.js?v=3"></script>
+<script src="edit.js?v=9"></script>
+<script src="owner-settings.js?v=3"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
    card that sets display would otherwise ignore its hidden attribute. */
 [hidden]{display:none!important}
 
-/* One look in every theme, the wedding site's: linen ground, cream cards, umber ink,
+/* One look in every theme: linen ground, cream cards, umber ink,
    sage and tan, with a brown header bar. Semantic colors stay separate from the accent. */
 :root{
   --paper:#e9e2da; --card:#f6f3ec; --sunk:#efe9df;
@@ -90,7 +90,7 @@ h2{font-family:var(--display);font-size:16px;
 /* ===== signing in ===== */
 .signin{max-width:380px;margin:12vh auto 0;padding:0 16px 64px}
 .signin h1{margin:6px 0 24px}
-.signin form{display:flex;flex-direction:column;gap:14px}
+.signin form,.signin .wait-acts{display:flex;flex-direction:column;gap:14px}
 .signin label{display:flex;flex-direction:column;gap:6px;
   font-family:var(--body);font-size:11px;
   letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
@@ -103,17 +103,24 @@ h2{font-family:var(--display);font-size:16px;
 .signin button[disabled]{opacity:.5;cursor:default}
 .signin .msg{margin:0;min-height:1.45em;color:var(--out);font-size:14px}
 .signin .hint{margin:0;color:var(--ink-3);font-size:13px}
+.signin .switch{color:var(--ink);background:transparent;border-color:var(--line)}
+.signin .wait-text{margin:0 0 20px;color:var(--ink);font-size:16px}
+.approvals{margin:14px 0}
+.approve-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.approve-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.approve-email{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:15px}
+.approve-row button{flex:1 1 0;min-height:44px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  border-radius:999px;border:1px solid var(--ink);padding:8px 14px}
+.approve-row button[disabled]{opacity:.5;cursor:default}
+.approve-yes{color:var(--on-ink);background:var(--ink)}
+.approve-no{color:var(--ink);background:transparent;border-color:var(--line)!important}
 .errbar{margin:12px 0 0;padding:11px 13px;border-radius:10px;
   background:var(--out-soft);color:var(--out);font-size:14px;line-height:1.45}
-.signout{display:block;margin:28px auto 0;font:inherit;font-size:13px;
-  font-weight:600;cursor:pointer;color:var(--ink-3);background:none;
-  border:1px solid var(--line);border-radius:999px;padding:8px 18px}
 .ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;
   color:var(--ink-3);transition:height .15s}
 .ptr.ready,.ptr.spin{color:var(--ink)}
 .ptr.spin svg{animation:ptr-spin .8s linear infinite}
 @keyframes ptr-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-.signout:hover{color:var(--ink);border-color:var(--ink-3)}
 
 /* ===== stacks: several cards in one, swiped between (layout.js) ===== */
 /* The names on top, one card shown; the cards inside lose their own frame
@@ -129,6 +136,7 @@ section.stack{padding:0;touch-action:pan-y}
 .nw-tab[aria-pressed="true"]{background:var(--sunk);color:var(--ink);font-weight:700}
 .stack>.card{border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .stack>.card>.card-head{display:none}
+.stack>.card>.card-tag{display:none}
 .stack>.card>.card-body{padding-top:0}
 .stack>.stack-off{display:none}
 
@@ -136,6 +144,9 @@ section.stack{padding:0;touch-action:pan-y}
 /* "+" is a narrow folder tab of its own at the end of the strip */
 .ptab.ptab-add{flex:none;padding:6px 13px;font-size:1.15rem;font-weight:700;line-height:1;
   color:var(--accent)}
+/* the gear is always exactly the size of "+", never stretched by the strip */
+.ptab.ptab-add,.ptab.ptab-settings{flex:none;box-sizing:border-box;width:44px;min-width:44px;
+  padding:6px 0;display:inline-flex;align-items:center;justify-content:center}
 .ptab-x{display:none}
 .chrome{display:contents}
 /* an empty page: all of it is somewhere to hold, and a dotted box says so */
@@ -164,8 +175,8 @@ body.editing .edit-float{display:flex;justify-content:space-between;position:fix
 .edit-float .edit-done{background:var(--accent);border-color:var(--accent)}
 body.editing .wrap{padding-bottom:120px}
 body.editing .edit-foot{display:flex;justify-content:center;gap:10px;margin-top:28px}
-body.editing .chrome>*,body.editing #signout{display:none!important}
-body.editing .ptab:not(.fixed) .ptab-x{display:inline-block;margin:0 -4px 0 6px;
+body.editing .chrome>*{display:none!important}
+body.editing .ptab .ptab-x{display:inline-block;margin:0 -4px 0 6px;
   font-size:15px;line-height:1;color:var(--ink-3)}
 body.editing .ptab{touch-action:pan-x}
 
@@ -242,13 +253,8 @@ body.dragging{cursor:grabbing}
 .gal-back-btn,.gal-close{font:inherit;cursor:pointer;background:none;border:none;color:var(--ink-2)}
 .gal-back-btn{font-size:24px;line-height:1;padding:0 6px 2px 0}
 .gal-close{font-size:14px;font-weight:600}
-.gal-types{display:flex;flex-direction:column;gap:8px}
-.gal-type{display:flex;justify-content:space-between;align-items:center;gap:10px;font:inherit;
-  text-align:left;cursor:pointer;color:var(--ink);background:var(--card);
-  border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .gal-type-name{font-family:var(--display);font-weight:700;font-size:16px}
 .gal-type-n{font-size:12px;color:var(--ink-3)}
-.gal-all{display:block;width:100%;margin:0 0 14px}
 .gal-item{margin:0 0 18px;touch-action:pan-y;cursor:grab}
 .gal-label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
   margin:0 2px 6px;font-weight:700;font-size:14px}
@@ -258,3 +264,35 @@ body.dragging{cursor:grabbing}
 @media (prefers-reduced-motion:reduce){
   .gal-sheet{transition:none}
 }
+
+/* ===== cards the master artifact lists that are not built yet ===== */
+section.card.soon{border-style:dashed;background:none}
+.gal-blurb{margin:0 2px 6px;font-size:12px;color:var(--ink-3)}
+.gal-group{display:flex;align-items:baseline;gap:8px;margin:26px 0 12px;padding-top:12px;border-top:1px solid var(--line);font-family:var(--display);font-weight:700;font-size:15px;color:var(--ink)}
+.gal-group:first-of-type{margin-top:6px;padding-top:0;border-top:0}
+.gal-group-sub{font-family:inherit;font-weight:400;font-size:12px;color:var(--ink-3)}
+.gal-soon{display:flex;flex-direction:column;gap:2px;margin-bottom:8px;padding:12px 16px;
+  border:2px dashed var(--line);border-radius:12px}
+
+/* ---- the red dot: a card with a badge, and the tab of the page it is on ---- */
+section.card.alerting{position:relative}
+section.card.alerting::before,.ptab.alerting::before{content:"";position:absolute;
+  width:9px;height:9px;border-radius:50%;background:#c0392b;
+  box-shadow:0 0 0 2px var(--card);pointer-events:none;z-index:2}
+section.card.alerting::before{top:7px;left:7px}
+.ptab.alerting{position:relative}
+.ptab.alerting::before{top:4px;left:4px;box-shadow:0 0 0 2px var(--line-2)}
+.ptab.alerting[aria-selected="true"]::before{box-shadow:0 0 0 2px var(--paper)}
+/* edit mode puts its own x in that corner */
+body.editing section.card.alerting::before{display:none}
+
+/* ===== the card's name, tiny and grey at the very top (layout.js) ===== */
+.card-tag{margin:0;padding:11px 18px 0;font-family:var(--body);font-size:10px;line-height:1.2;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.card-tag+.card-head{padding-top:6px}
+.card-tag+.nw-tabs{padding-top:8px}
+body.editing .stack>.card-tag{display:none}
+.card-tag+.monthnav,.card-tag+.stick .monthnav{margin-top:9px}
+/* a card whose name is the small label alone: just its count pill, on the right */
+.card.plain .card-head.bare{justify-content:flex-end;border-bottom:0;padding:6px 18px 0;min-height:0}
+.card-tag+.card-head.bare{margin-top:-18px;padding-top:0;position:relative}

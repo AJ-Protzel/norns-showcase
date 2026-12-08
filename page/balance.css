@@ -65,10 +65,6 @@ section.money-card{overflow:visible}
 .money-card.picked .cat{opacity:.4}
 .money-card.picked .cat.on{opacity:1}
 .cat.on .cat-name{color:var(--ink);font-weight:700}
-/* the Wedding bar: on top, ruled off from the everyday bars, which the
-   without-wedding total heads */
-.cat.wed{padding-bottom:9px;border-bottom:1px dashed var(--line);border-radius:0}
-.cat.wed + .cat-every{margin:6px 0 4px}
 /* income: always last, green, the money in against the bars above */
 .cat.inc{margin-top:6px;padding-top:9px;border-top:1px dashed var(--line);
   border-radius:0}
@@ -152,8 +148,7 @@ section.money-card{overflow:visible}
 :root{--heat-g:#5a8a57;--heat-g2:#c3cba9;--heat-n:#d5cabd;
   --heat-y:#e0b23a;--heat-o:#d9772a;--heat-r:#c0412a;--heat-r3:#5e150c}
 .heat-d{transition:background .25s}
-/* every day's number is white, centred, whatever the square's colour (2026-10-19,
-   after the colours changed; it was black from 2026-09-28) */
+/* every day's number is white, centred, whatever the square's colour */
 .heat-d,.heat-d.lite,.heat-d.hot{color:#fff;font-weight:600}
 @media (prefers-reduced-motion: reduce){.heat-d{transition:none}}
 .heat-d.future{background:none;box-shadow:inset 0 0 0 1px var(--line-2);
@@ -184,7 +179,10 @@ section.money-card{overflow:visible}
 /* the charges behind the day, under its total */
 .day-txns{list-style:none;margin:10px 0 0;padding:8px 0 0;
   border-top:1px solid var(--line-2);display:flex;flex-direction:column;gap:7px}
-.day-txn{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.day-txn{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px}
+.day-txn.editable{cursor:pointer}
+.day-txn.editable:hover .day-txn-name,.day-txn.open .day-txn-name{color:var(--accent)}
+.day-txn .txn-edit{flex:0 0 100%;box-sizing:border-box;cursor:auto}
 .day-txn-name{min-width:0;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .day-txn-meta{display:block;font-family:var(--body);
   font-size:11px;color:var(--ink-3)}
@@ -244,13 +242,13 @@ section.money-card{overflow:visible}
    which is the only thing that makes one of them urgent. Each card's credit
    is its own line now, and the sub-line carries the card and the days left. */
 .creds>*+*{border-top:1px solid var(--line-2)}
-.cred-meta .soon{color:var(--warn);font-weight:700}
+.cred-meta .soon,.cred-meta .stale{color:var(--warn);font-weight:700}
 .creds{display:flex;flex-direction:column}
 .cred{display:block;width:100%;padding:13px 0}
 .cred+.cred{border-top:1px solid var(--line-2)}
 .cred-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
 .cred-title{display:flex;align-items:center;gap:9px;min-width:0}
-/* The merchant's own icon, served from page/icons beside this file rather than
+/* The merchant's own icon, served from app/icons beside this file rather than
    from a favicon service, which would hand the credit list to a third party on
    every load. It is decoration: a missing one hides itself and the row reads
    the same. */
@@ -288,3 +286,7 @@ section.money-card{overflow:visible}
 .money-part .card-body>.gap-note{margin:0 0 12px}
 .money-part .ledger{margin-top:0;padding-top:0;border-top:0}
 .money-part>.tabs{padding-bottom:0}
+.accts{padding-bottom:0}
+.accts+.tabs{padding-top:8px}
+.money-part>.accts{padding-bottom:0}
+.money-part>.accts+.tabs{padding-top:8px}

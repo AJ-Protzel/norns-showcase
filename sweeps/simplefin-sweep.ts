@@ -1,4 +1,4 @@
-// accountant-simplefin-sweep — the only writer of accountant_transactions.
+// accountant-simplefin-sweep — the only writer of norns_balance_transactions.
 //
 // Deployed as a Supabase edge function on project your-project-ref. No
 // Claude routine touches the accountant tables; this function loads them, the
@@ -128,17 +128,17 @@ async function ingest(db: any, rows: any[]) {
 }
 
 // One update per account: thirteen rows, every four hours. Each also lands in
-// accountant_balance_history, one row per account per day (the day's last run
+// norns_wallet_balance_history, one row per account per day (the day's last run
 // wins), which the Monarch page charts as net worth over time.
 async function saveBalances(db: any, balances: any[]) {
   const errors: string[] = [];
   for (const b of balances) {
-    const { error } = await db.from("accountant_accounts")
+    const { error } = await db.from("norns_balance_accounts")
       .update({ balance: b.balance, balance_as_of: b.as_of }).eq("id", b.id);
     if (error) errors.push("balance " + b.id + ": " + error.message);
   }
   if (balances.length) {
-    const { error } = await db.from("accountant_balance_history").upsert(
+    const { error } = await db.from("norns_wallet_balance_history").upsert(
       balances.map((b) => ({ account_id: b.id, as_of: b.day, balance: b.balance,
         available: b.available, fetched_at: new Date().toISOString() })),
       { onConflict: "account_id,as_of" });
@@ -221,11 +221,11 @@ Deno.serve(async (req: Request) => {
 
   const { base, auth } = splitAccessUrl(accessUrl);
 
-  // One row per sweep in engine_logs, the run log every scheduled job shares.
+  // One row per sweep in norns_run_logs, the run log every scheduled job shares.
   // The page raises a Bank problem from the latest one. A dry run logs nothing.
   const log = async (fields: Record<string, unknown>) => {
     if (mode !== "sweep") return;
-    await db.from("engine_logs").insert({
+    await db.from("norns_run_logs").insert({
       job: "bank_feed",
       started_at: new Date(started).toISOString(),
       finished_at: new Date().toISOString(),
@@ -240,7 +240,7 @@ Deno.serve(async (req: Request) => {
 
   // Zero mapped accounts is never a real state (a failed read once looked like
   // one, 2026-09-14), so stop before anything is written.
-  const { data: mapped, error: mappedErr } = await db.from("accountant_accounts")
+  const { data: mapped, error: mappedErr } = await db.from("norns_balance_accounts")
     .select("id, bank, name, simplefin_account_id")
     .not("simplefin_account_id", "is", null);
   if (mappedErr) return await fail("accounts read: " + mappedErr.message, "startup read failed");
@@ -248,7 +248,7 @@ Deno.serve(async (req: Request) => {
   const byExternal = new Map<string, any>(
     mapped.map((r: any) => [r.simplefin_account_id, r]));
 
-  const { data: marks, error: marksErr } = await db.from("accountant_account_watermarks")
+  const { data: marks, error: marksErr } = await db.from("norns_balance_account_watermarks")
     .select("account_id, bank, account, active, linked, txns, last_txn");
   if (marksErr) return await fail("watermarks read: " + marksErr.message, "startup read failed");
   const linked = (marks ?? []).filter((m: any) => m.linked && m.active);
@@ -278,8 +278,8 @@ Deno.serve(async (req: Request) => {
     // an account whose bank posted late still gets picked up. One request
     // covers every account, so the OLDEST watermark sets the window for all.
     const today = toUnix(todayPacific());
-    // A linked account with no transactions at all (a crypto wallet,
-    // a joint checking account) has no watermark to catch up to, so it does not
+    // A linked account with no transactions at all (Robinhood Crypto,
+    // Wealthfront Household Cash) has no watermark to catch up to, so it does not
     // set the window. It used to force the maximum on every run.
     const withTxns = linked.filter((m: any) => m.last_txn);
 

@@ -160,7 +160,7 @@
       return;
     }
     var s = c.s.from && CUR[c.s.from] && CUR[c.s.to] && c.s.from !== c.s.to ? c.s : OLD;
-    var v = {card: card, err: c.r('err'), title: c.r('title'), asof: c.r('asof'),
+    var v = {card: card, err: c.r('err'), asof: c.r('asof'),
              view: {from: s.from, to: s.to, range: 31}, p: null};
     var pickFrom = c.r('from'), pickTo = c.r('to');
     [pickFrom, pickTo].forEach(function(sel){
@@ -178,7 +178,6 @@
         try { localStorage.setItem('te.wallet.fxPair', JSON.stringify({from: from, to: to})); } catch(e){}
       }
       v.p = pair(from, to);
-      v.title.textContent = from + ' to ' + to;
       card.querySelector('.fx-unit').textContent = v.p.unit;
       draw(v);
     }
@@ -310,7 +309,7 @@
     out.textContent = long(s.day) + ' · ' + p.say(s.v);
   }
 
-  TEW.define('fx.exchange', {type: 'Exchange', version: 'Chart', title: 'Exchange', mount: mount});
+  TEW.define('fx.exchange', {type: 'Exchange', version: 'Chart', title: 'Currency Exchange Timing', tab: 'Exchange', mount: mount});
 
   /* the line over the first page: only "best time is now" on one of the two
      real transfers earns it, so it is rare enough to be worth reading. A tap
@@ -322,18 +321,20 @@
       var v = verdict(pair(t.from, t.to));
       return v && v.beats >= BEST;
     });
-    box.hidden = !best.length;
-    box.textContent = best.length ? 'Best time is now to '
+    var text = best.length ? 'Best time is now to '
       + best.map(function(t){ return t.nudge; }).join(', and to ') + '.' : '';
+    $('fxAlertText').textContent = text;
+    box.hidden = !best.length || dismissed(text);
+    box.setAttribute('data-text', text);
   }
-  $('fxAlert').addEventListener('click', function(){
-    var L = TELAYOUT.get();
-    var p = L && L.pages.filter(function(pg){
-      return (pg.slots || []).some(function(s){
-        return s.w.some(function(w){ return w.t === 'fx.exchange'; });
-      });
-    })[0];
-    if(p){ TELAYOUT.show(p.id); }
+  /* the x hides this exact message for the rest of today */
+  function dismissKey(text){ return text + '|' + new Date().toDateString(); }
+  function dismissed(text){
+    try { return localStorage.getItem('te.fxdismiss') === dismissKey(text); } catch(e){ return false; }
+  }
+  $('fxAlertX').addEventListener('click', function(){
+    try { localStorage.setItem('te.fxdismiss', dismissKey($('fxAlert').getAttribute('data-text'))); } catch(e){}
+    $('fxAlert').hidden = true;
   });
 
   document.addEventListener('tepage', function(){ load(false); });
@@ -355,7 +356,7 @@
    holding one is opened, when the app comes back to the front on it, and on
    a pull to refresh. Accounts without a balance are left out; credit cards
    arrive negative and count against the total. The history is
-   accountant_balance_history, one balance per account per day, written by
+   norns_wallet_balance_history, one balance per account per day, written by
    the bank sweep every four hours. It reaches back to the trial's three days
    (Sep 26-28) and runs daily from 2026-10-16; a day with no row for an
    account carries its last known balance forward.
@@ -364,7 +365,7 @@
   var RANGES = [['1M', 31], ['3M', 92], ['6M', 183], ['1Y', 366], ['All', 0]];
   /* The line starts on the first day every main account was linked. Sep 26
      had only two cards, so the jump from them to everything read as a
-     large gain (2026-10-19). Earlier rows still seed the carry. */
+     false gain. Earlier rows still seed the carry. */
   var START = '2026-09-27';
   var Tot = TEW.list(), Tr = TEW.list();
   var busy = false, data = null, failed = false;
@@ -517,7 +518,7 @@
     });
   }
 
-  TEW.define('networth.total', {type: 'Net Worth', version: 'Total', title: 'Net Worth', tab: 'Net worth',
+  TEW.define('networth.total', {type: 'Net Worth', version: 'Total', title: 'Net Worth Today', tab: 'Net worth',
     mount: function(card, c){
       var v = {card: card, err: c.r('err'), asof: c.r('asof'), total: c.r('total'),
                assets: c.r('assets'), debts: c.r('debts'), barA: c.r('barA')};
@@ -526,7 +527,7 @@
       return Tot.add(v);
     }});
 
-  TEW.define('networth.trend', {type: 'Net Worth', version: 'Trend', title: 'Net Worth Trend', tab: 'Trend',
+  TEW.define('networth.trend', {type: 'Net Worth', version: 'Trend', title: 'Net Worth Over Time', tab: 'Trend',
     mount: function(card, c){
       var v = {card: card, err: c.r('err'), asof: c.r('asof'), read: c.r('read'),
                range: 92, pts: []};
@@ -561,6 +562,7 @@
       return Tr.add(v);
     }});
 
+  document.addEventListener('telayout', load);
   document.addEventListener('tepage', load);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden){ load(); } });
   document.addEventListener('terefresh', load);

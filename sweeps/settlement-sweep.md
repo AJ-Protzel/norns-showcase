@@ -1,12 +1,16 @@
 # Settlements
 
-Read by the 3:00am email sweep (`sweeps/email-sweep.md`): the **Notices** part
+> **Rollback copy only (2026-11-19).** The 10am sweep that read this is paused,
+> and the `accountant` skill owns these rules now. Delete this file with the
+> routine on 2026-12-17.
+
+Read by the 10am email sweep (`sweeps/email-sweep.md`): the **Notices** part
 every night, the **Search** part on Sundays only. It is not a routine of its
 own: folding it into the one routine that already runs costs one session boot
 instead of two. Edit here, commit, push; the next run reads it.
 
-The data is the `accountant` skill's — `accountant_settlements` and
-`accountant_assets` — and the sweep is acting for it here, the way it acts for
+The data is the `accountant` skill's — `norns_alerts_settlements` and
+`norns_alerts_settlement_assets` — and the sweep is acting for it here, the way it acts for
 the secretary everywhere else. The page's Settlements card on Alerts shows
 every row still his to act on.
 
@@ -16,7 +20,7 @@ Send no email.
 
 ## The table
 
-`accountant_settlements`, one row per settlement:
+`norns_alerts_settlements`, one row per settlement:
 
 | Column | What goes in it |
 |---|---|
@@ -33,7 +37,7 @@ Send no email.
 | `status` | `ask`, `new`, `ongoing`, `done`, `skipped` — write only `ask` or `new` |
 
 ```sql
-insert into accountant_settlements (title, claim_url, source_url, deadline, payout,
+insert into norns_alerts_settlements (title, claim_url, source_url, deadline, payout,
   proof_required, evidence, claim_id, gmail_thread_id, status, asks_about)
 values (...)
 on conflict (claim_url) do nothing;
@@ -44,7 +48,7 @@ on conflict (claim_url) do nothing;
 again — **check by title too**, not just `claim_url`, because the same
 settlement is often listed under two URLs.
 
-`accountant_assets` is what he owns and has owned: vehicles, homes he lived
+`norns_alerts_settlement_assets` is what he owns and has owned: vehicles, homes he lived
 in, employers, insurers, devices, services (phone carriers, internet providers,
 online and financial accounts) and schools. `owned = false` means sold, left
 or attended — still evidence for a settlement about a past purchase, tenancy,
@@ -103,16 +107,16 @@ Sunday`.
 **For each open settlement not already in the table**, decide in this order:
 
 1. **Skip it** if its deadline is less than 2 days away, it has no claim form
-   link, or the class plainly excludes him (a state he never lived in — the asset list says where
-   he has lived; a business-only class).
+   link, or the class plainly excludes him (a state he never lived in — he has
+   lived in California and Oregon; a business-only class).
 2. **`new`** if there is written evidence he qualifies. Look, cheapest first:
-   - `accountant_assets` — the product, vehicle, landlord, employer or insurer
+   - `norns_alerts_settlement_assets` — the product, vehicle, landlord, employer or insurer
      it names;
-   - `accountant_transactions` — a charge or refund from the company inside
+   - `norns_balance_transactions` — a charge or refund from the company inside
      the class period (`description ilike '%<name>%'`, dates between the
      class period's ends). History has a gap from 2025-03-12 to 2026-03-19; a
      class period inside the gap proves nothing either way;
-   - `accountant_accounts` — the bank or card a breach or fee settlement names;
+   - `norns_balance_accounts` — the bank or card a breach or fee settlement names;
    - Gmail — `from:<company domain>` for proof he had an account, or a breach
      notice from them.
    `evidence` names what you found, specifically.

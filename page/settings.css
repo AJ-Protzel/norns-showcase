@@ -1,0 +1,46 @@
+/* Settings on the friends' site. */
+body.set-open{overflow:hidden}
+.ptab-settings{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:37px;
+  padding:0 10px;margin-left:auto;cursor:pointer}
+.set-welcome{margin:14px 0}
+.set-sheet{position:fixed;inset:0;z-index:60;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--paper)}
+.set-inner{max-width:560px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 48px;
+  display:flex;flex-direction:column;gap:14px}
+.set-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.set-top h1{margin:0}
+.set-card{margin:0;scroll-margin-top:12px}
+.set-body,.set-stack{display:flex;flex-direction:column;gap:12px}
+.set-row{display:flex;flex-wrap:wrap;gap:10px}
+.set-row .set-btn{flex:1 1 140px}
+.set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.set-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.set-label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.set-input{box-sizing:border-box;width:100%;min-height:46px;font:inherit;font-size:16px;color:var(--ink);
+  background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea.set-input{resize:vertical}
+.set-btn{min-height:44px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:var(--ink);
+  background:transparent;border:1px solid var(--line);border-radius:999px;padding:9px 18px}
+.set-btn.go{color:var(--on-ink);background:var(--ink);border-color:var(--ink)}
+.set-btn.danger{color:var(--out);border-color:var(--out)}
+.set-btn[disabled]{opacity:.5;cursor:default}
+.set-link{align-self:flex-start;color:var(--ink);font-weight:600;min-height:32px}
+.set-ver{margin:0;text-align:center;font-size:11px;color:var(--ink-3);opacity:.6}
+.set-status{margin:0;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
+.set-msg{margin:0;color:var(--ink-2);font-size:14px}
+.set-status.bad,.set-msg.bad{color:var(--out)}
+.set-check{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);font-size:15px}
+.set-check input{width:20px;height:20px}
+.set-facts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;color:var(--ink);font-size:15px;line-height:1.4}
+.set-inbox{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.set-note{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--line-2)}
+.set-from{color:var(--ink-3);font-size:13px;overflow-wrap:anywhere}
+.set-said{color:var(--ink);font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* the owner's Settings page: sits where the pages do */
+.set-page{display:flex;flex-direction:column;gap:14px}
+.set-foot{display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-bottom:24px}
+
+/* Settings buttons that show a state: on reads as done, off as a button */
+.set-btn.is-on{color:var(--in);border-color:var(--in)}
+.set-btn.is-on::before{content:"\2713\00a0"}
+.set-body .badge-ask{margin:0}

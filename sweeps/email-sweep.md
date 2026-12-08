@@ -1,4 +1,7 @@
-# Tracking Engine Sweep
+# Norns Sweep
+
+> **Paused 2026-11-19; rollback copy only.** Mail reading (`mail-extract`) and
+> Duet's morning brief replaced this run. Delete with the routine on 2026-12-17.
 
 The prompt for the 10:00am Pacific daily cloud routine. Source of truth: edit
 here, commit, then PUSH. The routine has this repository attached, so every run
@@ -9,7 +12,7 @@ scheduler - that makes a second copy which drifts silently.
 **The routine reads this file by its exact path.** Moving or renaming it breaks
 the next run until the routine's prompt is edited to match. The routine's own
 few lines name one table, for the case where this file cannot be read:
-`engine_logs`, with `job = 'email_sweep'`.
+`norns_run_logs`, with `job = 'email_sweep'`.
 
 The schedule is `CRON_TZ=America/Los_Angeles 0 10 * * *`: Pacific time, so it
 needs no change when daylight saving starts or ends. Most mail is in by 9:30am.
@@ -20,15 +23,22 @@ within minutes of arrival (the sorter in `sweeps/mail-sort.ts`: sender rules,
 then Claude Haiku), keeps raised mail under `Requires Action`, applies the
 Gmail work this run queues through `sweep_finish()`, files items he crosses off
 on the page, and pushes urgent mail to his phone. So this run files only what
-the sorter could not place (`Review`) and spam; everything else it reads for
-the rows, events, orders and job events only.
+the sorter left in the inbox and Gmail's spam; everything else it reads for
+the rows, events, orders and job events only, until extraction takes that over
+(`extract_mode` below). Mail on Requires Action now stays in the inbox under
+`Requires Action` and its topic label until he crosses the row off.
+
+**Nothing is trashed** (since 2026-11-11). Mail that looks like junk goes to
+`suspects`: it is labeled `Spam check`, leaves the inbox, and waits on the
+page's Spam check sheet, where he answers Spam (Gmail Spam, and maybe the
+sender's later mail too) or Not spam. There is no blocklist and no strikes.
 
 ---
 
 Daily sweep of Alex's hub Gmail and his calendars. Self-contained: do not ask
 questions, execute end to end. **Send no email. Change no Gmail labels and trash
-nothing yourself**: every label, archive and trash goes in `actions` for
-`sweep_finish()`. The only Gmail writes you make are drafts.
+nothing**: every label and archive goes in `actions`, and every junk thread in
+`suspects`, for `sweep_finish()`. The only Gmail writes you make are drafts.
 
 Supabase: the `supabase` connector, project_id `your-project-ref`.
 
@@ -39,7 +49,7 @@ once. Do not re-read what a search already showed.
 ## Who owns which rule
 
 **Use the `secretary` skill.** It owns what each label means, which calendar an
-event belongs on, and Robin's mail. Ignore its instructions about calling Gmail
+event belongs on, and the family's mail. Ignore its instructions about calling Gmail
 label or trash tools: here those decisions go in `actions`.
 
 This file owns what only an unattended run needs. If they disagree, this file
@@ -55,9 +65,12 @@ select sweep_start();
 
 One call opens the run row, clears his crossed-off To Do rows, and returns
 `run_id`, `today`, `sunday`, `open_items` (every open Requires Action row,
-with `source` and `due_at`), `blocked`, `watching`, `job_events` (120 days) and
-`settlements`. Do not query for what it already returned. If it fails, insert
-`insert into engine_logs (job, status, error) values ('email_sweep', 'failed',
+with `source` and `due_at`), `job_events` (120 days),
+`settlements`, and two switches: `calendar_checks` (true: the mail watch does
+Step 4 hourly; skip it) and `extract_mode` (`live`: the day's filed mail has
+already been read for rows, events, orders and job events; skip that part of
+Step 3). Do not query for what it already returned. If it fails, insert
+`insert into norns_run_logs (job, status, error) values ('email_sweep', 'failed',
 '<why>')` and stop.
 
 Load the tools in one `ToolSearch` call:
@@ -105,11 +118,12 @@ leave them. For the rest:
 
 **What is new:** three searches, in one message:
 
-- `label:Review` - mail the sorter could not place. **File each one**: queue
-  its label (or Requires Action, or trash) and `remove: ["Review"]`.
-- `in:inbox` - should be empty; anything here the watch missed. File it.
-- `newer_than:1d -in:inbox -label:Review -in:trash -in:spam -label:Reading` -
-  what the sorter already filed since yesterday. **Queue no filing for these**
+- `in:inbox -label:Requires-Action` - mail the sorter could not place (it
+  leaves those in the inbox) or the watch missed. **File each one.** (Mail
+  under `Requires Action` belongs in the inbox.)
+- `newer_than:1d -in:inbox -in:trash -in:spam -label:Spam-check` -
+  what the sorter already filed since yesterday. **Skip this search when
+  `extract_mode` is `live`.** **Queue no filing for these**
   unless one needs him (raise it with `add: ["Requires Action"]`) or the
   sorter got it plainly wrong (queue the right label and remove the wrong one,
   and say which sender in `failures` so its rule gets fixed). Read them for
@@ -123,47 +137,60 @@ receipts are decidable from that. Read a thread in full (`PLAIN_TEXT`) only
 when it needs judgment: anything that may go on Requires Action, job mail, and
 an order or receipt whose total the snippet does not show.
 
-For each thread you file, decide one outcome and queue it as an action (from
-Review, `remove` is `["Review"]`; from the inbox, `["INBOX"]`):
+For each thread you file, decide one outcome and queue it:
 
-| Outcome | Action |
+| Outcome | What to queue |
 |---|---|
-| filed under a label | `{"thread": id, "add": ["<label>"], "remove": ["Review"]}` |
-| raised on Requires Action | `{"thread": id, "add": ["Requires Action"], "remove": ["Review"]}` plus the row |
-| a newsletter | `add: ["Reading"]`: kept 14 days, then the watch trashes it |
-| junk | `{"thread": id, "trash": true}`, and the sender in `strikes` |
-| from a blocked sender | `{"thread": id, "trash": true}`, mail_log `action = 'blocked'` |
-| spam that matters | `{"thread": id, "add": ["INBOX"]}`: out of spam, and tomorrow's run files it |
+| filed under a label | `{"thread": id, "add": ["<label>"], "remove": ["INBOX"]}` |
+| raised on Requires Action | `{"thread": id, "add": ["Requires Action", "<its topic label>"]}` plus the row; it stays in the inbox |
+| junk | a `suspects` entry `{thread, msg_id, sender, sender_name, subject, topic}`, where `topic` is where it goes if he says Not spam (`Jobs`, `Money`, `Deliveries`, `People`, `Save`, or `Inbox`). No action: `sweep_finish()` labels it Spam check |
+| spam that matters | `{"thread": id, "add": ["INBOX"]}`: out of Gmail's spam, and tomorrow's run files it |
 
-Labels: `Requires Action`, `Review`, `Jobs`, `Housing`, `Wedding`, `Money`,
-`People`, `Reading`, and `Save` for anything else worth keeping, plus `INBOX`
-(adding it moves a thread to the inbox, removing it archives). The database
-turns your mail_log into sender rules, so each filing teaches the sorter.
+Labels: `Requires Action`, `Jobs`, `Money`, `Deliveries` (shipping and
+delivery notices: shipped, out for delivery, delivered, delayed, returned),
+`People`, `Family` (every message from Family, below), and `Save` for anything
+else worth keeping (a lease, signed documents, wedding vendors and contracts),
+plus `INBOX` (adding it moves a thread to the inbox, removing it archives).
+`Housing`, `Wedding`, `Reading` and `Review` are gone; `Spam check` belongs
+to the page. The database turns your mail_log into sender rules, so each
+filing teaches the sorter.
 
-Write one `secretary_mail_log` row per thread, with `action` `labeled`,
-`trashed`, `blocked`, `drafted` or `skipped`, and the label it was given.
+Write one `norns_mail_log` row per thread, with `action` `labeled`,
+`drafted` or `skipped` (a suspect is `skipped`, label `Spam check`).
 
-**Never junk:** anything about a rental, a showing, a tour, a lease or a
-housing application, whoever sent it; mail from a real person; job platforms;
-GitHub (trash with no strike and no row); account notices (below). Junk is
-promotional mail from a sender he never asked to hear from. Only junk earns a
-strike; `sweep_finish()` blocks a sender at three distinct dates.
+**Junk** is what is not worth his time: marketing and promotions, newsletters,
+sign-in
+and security notices, verification codes, social notifications, surveys,
+review requests, rental listings and "still searching?" pitches, job alerts,
+job-board upsells and "complete your application" reminders, and recruiters
+who look unvetted (a vague role, a staffing firm, no company). **Never junk:**
+mail from a real person; application confirmations, rejections and next-step
+invitations; a recruiter writing to him about one specific role at a named
+company; anything about his lease or a showing he booked; receipts, order
+confirmations, statements and bills; shipping and delivery notices (those go
+under `Deliveries`).
 
 **Bank, card and brokerage marketing is not mail that needs him**: "do you
 know about these scams", security tips, rate offers, shareholder reports, a
 rollover pitch. A subject that opens with `Alex,` does not make it personal.
-File it to `Money` or trash it as junk with a strike, and clear its
+File it to `Money` or make it a suspect, and clear its
 `source = 'watch'` row. Only a real problem on his account (a declined or failed
 payment, a locked account, a fraud alert on a specific charge) is an item.
 
+### the family's mail
+
+Mail from Family (`relative@family.example.com`, `relative.two@family.example.com`) is always
+saved: queue `{"thread": id, "add": ["Family"], "remove": ["INBOX"]}`, never a
+suspect, never `Requires Action`. Never raise a row saying to reply to Family,
+and never draft a reply to her. A real date and time in her mail still becomes
+an event with an `event_added` row (`file_to` null), and a date alone a
+`no_time` row.
+
 ### Notes he leaves on crossed-off rows
 
-A done `requires_action` row may carry a `note` (what the mail is, how much it
-matters, what to do with it) and a `verdict` (`spam`, `quiet`, `important`;
-the page has already written the sender rule for it). Before clearing such a
-row, do what the note asks: make the calendar event, raise a To Do, add or
-change an `engine_mail_rules` row, or tell him a session is needed. A note
-with no clear ask is kept as a hint for the next similar mail, not guessed at.
+The notes worker does these now (`sweeps/mail-notes.ts`, every 10 minutes):
+an event, a To Do, a sender rule, or an "Ask Claude" To Do for anything else.
+Leave notes alone.
 
 ### What goes on Requires Action
 
@@ -174,13 +201,13 @@ request in an old thread is raised even when an earlier one was cleared.
 
 | `kind` | Raise it when | `file_to` | `item_key` |
 |---|---|---|---|
-| `mail` | a real person wrote and wants a reply, or it is ambiguous, phishing-suspicious, or failed a legitimacy check. **A person's reply in a thread where he sent a message is a priority**: raise it unless it is a plain thanks or acknowledgment, and read it for anything that changes what he sent (a problem, a correction, a question) | null - he picks Save or Trash | `mail:<message id>` |
+| `mail` | a real person wrote and wants a reply, or it is ambiguous, phishing-suspicious, or failed a legitimacy check. **A person's reply in a thread where he sent a message is a priority**: raise it unless it is a plain thanks or acknowledgment, and read it for anything that changes what he sent (a problem, a correction, a question) | null - he picks Save or Spam | `mail:<message id>` |
 | `mail` | job mail that asks him to act (below) | `Jobs` | `job:<message id>` |
 | `interview` | an interview is offered or being scheduled | `Jobs` | `interview:<message id>` |
 | `no_time` | it wants to be on the calendar and names a date but no time | its otherwise label | `no_time:<message id>` |
 | `bill` | a payment failed, bounced or was declined, is past due or drew a late fee, or AutoPay is off | `Money` | `bill:<message id>` |
 | `subscription` | a price increase, or a free trial ending or turning paid | its otherwise label | `subscription:<message id>` |
-| `event_added` | you created a calendar event from it | its otherwise label; null for Robin's mail | `event:<google event id>` |
+| `event_added` | you created a calendar event from it | its otherwise label; null for the family's mail | `event:<google event id>` |
 | `invite` | the calendar check below | its otherwise label, or null with no email | `invite:<google event id>` |
 | `double_booking` | the calendar check below | null | `clash:<id>:<id>`, the two ids sorted |
 
@@ -195,13 +222,13 @@ references or availability. LinkedIn message notifications sent by a person
 count. Not: confirmations, rejections, job alerts, newsletters.
 
 **Never on the list:** account and security notices (a sign-in, a changed
-address or password, a verification code: trash with no strike; only "locked,
+address or password, a verification code: a suspect; only "locked,
 frozen or will close unless he acts" is an item); statements and scheduled
-payments (everything is on AutoPay: they go to `Money`); Robin's mail (the
-sorter files it to `People`; an event from it still gets `event_added`);
+payments (everything is on AutoPay: they go to `Money`); the family's mail (see
+below);
 class action notices (Settlements, below).
 
-`text` is one short line he can act on - `Sign the 100 Main St showing form`,
+`text` is one short line he can act on - `Sign the 152 Lincoln showing form`,
 `Reply to Dana about Saturday` - and `detail` the one fact that makes it
 actionable. Each row's keys: `kind`, `text`, `detail`, `item_key`,
 `gmail_thread_id`, `gmail_draft_id`, `calendar_event_id`, `file_to`, `due_at`.
@@ -222,6 +249,9 @@ the skill's map picks (match calendars by name from `list_calendars`), with an
 event twice; never change or delete an existing one.
 
 ## Step 4 - the calendars
+
+**Skip this step when `calendar_checks` is true**: the mail watch raises and
+clears these rows itself every hour.
 
 Across all five calendars, in one message of parallel calls:
 
@@ -269,17 +299,17 @@ Check `job_events` from `sweep_start()` for the same company and role before
 adding an application.
 
 Also look at `in:trash newer_than:2d` (he trashes rejections himself) for job
-events only: no actions, no strikes.
+events only: no actions.
 
 ## The values the database accepts
 
 | Column | Allowed |
 |---|---|
-| `secretary_mail_log.action` | `labeled`, `drafted`, `trashed`, `blocked`, `skipped` |
-| `secretary_job_events.kind` | `application`, `rejection`, `interview` |
-| `secretary_todos.kind` | `mail`, `draft`, `no_time`, `bill`, `interview`, `subscription`, `event_added`, `invite`, `double_booking` |
-| `accountant_settlements.status` | `ask`, `new` |
-| `accountant_orders.name` | 1 to 80 characters |
+| `norns_mail_log.action` | `labeled`, `drafted`, `skipped` (`trashed` and `blocked` are only in rows before 2026-11-11) |
+| `norns_alerts_job_events.kind` | `application`, `rejection`, `interview` |
+| `norns_alerts_todos.kind` | `mail`, `draft`, `no_time`, `bill`, `interview`, `subscription`, `event_added`, `invite`, `double_booking` |
+| `norns_alerts_settlements.status` | `ask`, `new` |
+| `norns_money_orders.name` | 1 to 80 characters |
 
 Need a value not listed? Stop and record it in the run summary. Never alter a
 constraint.
@@ -291,14 +321,14 @@ the run row:
 
 ```sql
 select sweep_finish(<run_id>, '{
-  "actions":    [{"thread": "...", "add": ["Jobs"], "remove": ["Review"]}, {"thread": "...", "trash": true}],
+  "actions":    [{"thread": "...", "add": ["Jobs"], "remove": ["INBOX"]}],
   "mail_log":   [{"gmail_thread_id": "...", "action": "labeled", "label": "Jobs", "subject_snippet": "...", "note": "..."}],
   "todos":      [{"kind": "mail", "text": "...", "detail": "...", "item_key": "mail:<message id>", "gmail_thread_id": "...", "file_to": null, "due_at": null}],
-  "cleared":    [<secretary_todos id>],
+  "cleared":    [<norns_alerts_todos id>],
   "job_events": [{"gmail_thread_id": "...", "kind": "application", "company": "...", "role": null, "occurred_at": "<date>", "note": null}],
-  "strikes":    ["sender@example.com"],
+  "suspects":   [{"thread": "...", "msg_id": "...", "sender": "x@shop.example.com", "sender_name": "Shop", "subject": "...", "topic": "Money"}],
   "orders":     [{"merchant": "Amazon", "name": "Amazon: Hair Care", "total": -5.35, "ordered_on": "<date>", "items": [], "order_ref": "113-...", "gmail_thread_id": "..."}],
-  "counts":     {"scanned": N, "labeled": N, "trashed": N, "drafts": N, "events": N, "settlement_notices": N},
+  "counts":     {"scanned": N, "labeled": N, "suspects": N, "drafts": N, "events": N, "settlement_notices": N},
   "failures":   ["..."]
 }'::jsonb);
 ```

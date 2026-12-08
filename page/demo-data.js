@@ -1,12 +1,22 @@
 /* ==========================================================================
-   DEMO DATA — an invented household, shaped exactly like page_data().
+   DEMO DATA: an invented household, shaped exactly like what the database
+   functions return.
 
-   Every name, merchant, meal, claim and house here is made up. Dates are
-   built from today, so the page always looks like a morning in use: a
-   fortnight of meals, four months of charges, credits part-used in their
-   current cycle, a settlement closing soon. The random numbers are seeded,
-   so every load and every reset draws the same household.
+   Every name, merchant, claim, sender and account here is made up. Dates are
+   built from today, so the page always looks like a morning in use: four
+   months of charges, credits part-used in their current cycle, bills coming
+   due, a settlement closing soon. The random numbers are seeded, so every
+   load and every reset draws the same household.
+
+   TEDEMO() returns {data: page_data(), cards: page_cards(), monarch:
+   page_monarch_data(), highlights: page_highlights(), bills: page_bills(),
+   mailcheck: page_mailcheck()}; data.js answers each call from it.
    ========================================================================== */
+
+/* the three pages the card list places cards on */
+window.TEDEMOPAGES = [{id: 'history', name: 'History'}, {id: 'now', name: 'Now'},
+                      {id: 'ahead', name: 'Ahead'}];
+
 window.TEDEMO = function(){
   var seed = 20260928;
   function rnd(){ seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
@@ -19,11 +29,14 @@ window.TEDEMO = function(){
   function iso(d){
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
-  function short(d){ return MON[d.getMonth()] + ' ' + ('0' + d.getDate()).slice(-2); }
   function label(d){ return MON[d.getMonth()] + ' ' + d.getDate(); }
+  function hoursAgo(h){ return new Date(Date.now() - h * 3600000).toISOString(); }
 
   /* ---- accounts and transactions ---- */
-  var accounts = { '1': 'Checking', '2': 'Gold', '3': 'Platinum', '4': 'Everyday Visa' };
+  var accounts = { '1': 'Northwind Checking', '2': 'AmEx Gold', '3': 'AmEx Platinum',
+                   '4': 'Everyday Visa', '5': 'Northwind Savings', '6': 'Contoso Brokerage' };
+  var account_kinds = { '1': 'checking', '2': 'credit', '3': 'credit', '4': 'credit',
+                        '5': 'savings', '6': 'investment' };
   var SPEND = {
     dining:   { acct: [2, 2, 3], per: 0.3, lo: 6, hi: 26,
                 names: ['Blue Door Cafe', 'Taqueria Sol', 'Pho Garden', 'Corner Bakery',
@@ -35,12 +48,16 @@ window.TEDEMO = function(){
     gas:      { acct: [4], per: 0.14, lo: 36, hi: 64, names: ['Shell', 'Chevron', 'Arco'] },
     travel:   { acct: [3], per: 0.04, lo: 18, hi: 260, names: ['Alaska Airlines', 'Hilton', 'Lyft'] }
   };
-  var BILLS = [['PG&E', 88, 3], ['Comcast Xfinity', 70, 8], ['Verizon Wireless', 95, 14],
-               ['Spotify', 11.99, 19], ['Netflix', 15.49, 22], ['Equinox', 25, 2]];
+  /* monthly charges the Subscriptions and Bills cards find on their own */
+  var MONTHLY = [['PG&E', 88, 3, 'utility'], ['Comcast Xfinity', 70, 8, 'utility'],
+                 ['Verizon Wireless', 95, 14, 'utility'], ['Spotify', 11.99, 19, 'shopping'],
+                 ['Netflix', 15.49, 22, 'shopping'], ['Equinox', 25, 2, 'shopping'],
+                 ['Cloud Storage Plus', 2.99, 11, 'shopping']];
 
   var txns = [], id = 1000;
-  function add(d, desc, cat, amt, acct, prov){
-    txns.push({ id: id++, date: iso(d), desc: desc, cat: cat, amt: amt, prov: !!prov, acct: acct });
+  function add(d, desc, cat, amt, acct, prov, manual){
+    txns.push({ id: id++, date: iso(d), desc: desc, cat: cat, amt: amt, prov: !!prov,
+                acct: acct, manual: !!manual });
   }
   for(var n = 120; n >= 0; n--){
     var d = ago(n), prov = n <= 1;
@@ -52,8 +69,8 @@ window.TEDEMO = function(){
         add(d, name, cat, -amt, pick(s.acct), prov);
       }
     });
-    BILLS.forEach(function(b){
-      if(d.getDate() === b[2]){ add(d, b[0], 'utility', -b[1], b[0] === 'Equinox' ? 3 : 4, prov); }
+    MONTHLY.forEach(function(b){
+      if(d.getDate() === b[2]){ add(d, b[0], b[3], -b[1], b[0] === 'Equinox' ? 3 : 4, prov); }
     });
     if(d.getDay() === 5 && Math.round((today - d) / 86400000) % 14 < 7){
       add(d, 'Payroll Direct Deposit', 'income', 2850, 1, prov);
@@ -63,15 +80,17 @@ window.TEDEMO = function(){
       add(d, 'Payment Thank You', 'transfer', between(900, 1600), 2, prov);
     }
   }
-  /* two settled charges with no category, for the one-tap filing on Alerts */
+  /* settled charges with no category, for the Categorize sheet */
   add(ago(3), 'Sq Mountain Muse', null, -23.5, 4, false);
   add(ago(2), 'Tst Harbor Grill', null, -41.75, 2, false);
+  /* a cash purchase typed in by hand, the only kind that can be deleted */
+  add(ago(4), 'Farmers Market (cash)', 'grocery', -18, 1, false, true);
   /* statement credits, which the Credits card matches by name */
   var credit_postings = [
     { card: 'Gold', d: iso(ago(today.getDate() - 1)), amt: 10, desc: 'Dining Credit' },
     { card: 'Platinum', d: iso(ago(40)), amt: 75, desc: 'Lululemon Credit' },
     { card: 'Platinum', d: iso(ago(5)), amt: 12.95, desc: 'Walmart+ Credit' }
-  ].filter(function(p){ return p.d <= iso(today); });
+  ].filter(function(p){ return p.d <= iso(today) && p.d.slice(0, 4) === iso(today).slice(0, 4); });
   credit_postings.forEach(function(p){
     add(new Date(p.d + 'T12:00:00'), p.desc, 'transfer', p.amt,
         p.card === 'Gold' ? 2 : 3, false);
@@ -89,7 +108,8 @@ window.TEDEMO = function(){
   function credit(id, card, name, amt, period, match, icon, claimed, extra){
     var c = { id: id, card: card, name: name, amt: amt, amt_dec: null, period: period,
               match: match, claimed: claimed || 0, claimed_cycle: claimed ? cyc[period] : null,
-              claimed_as_of: claimed ? iso(ago(4)) : null, icon: icon, remind: true };
+              claimed_as_of: claimed ? iso(ago(4)) : null, icon: icon, remind: true,
+              expected_day: null };
     for(var k in (extra || {})){ c[k] = extra[k]; }
     return c;
   }
@@ -107,57 +127,20 @@ window.TEDEMO = function(){
            { remind: false })
   ];
 
-  /* ---- food ---- */
-  var MEALS = {
-    Alex: [['Oatmeal, banana, peanut butter', 480, 16, 68, 17, 22],
-           ['Chicken burrito bowl', 720, 44, 78, 24, 6],
-           ['Salmon, rice, broccoli', 640, 42, 58, 24, 4],
-           ['Greek yogurt and berries', 220, 18, 26, 4, 18],
-           ['Two eggs and toast', 390, 19, 30, 21, 3],
-           ['Pepperoni pizza, two slices', 620, 26, 68, 26, 8],
-           ['Protein shake', 180, 30, 6, 3, 2]],
-    Sam:  [['Avocado toast', 360, 11, 34, 21, 3],
-           ['Poke bowl', 590, 32, 70, 18, 9],
-           ['Turkey sandwich', 450, 28, 44, 15, 6],
-           ['Apple and almonds', 260, 7, 26, 16, 19],
-           ['Pasta with pesto', 680, 20, 86, 28, 5],
-           ['Smoothie', 310, 12, 54, 6, 38],
-           ['Tofu stir-fry', 520, 26, 52, 22, 10]]
-  };
-  var nutrition = [];
-  for(var k = 13; k >= 0; k--){
-    var day = ago(k);
-    ['Alex', 'Sam'].forEach(function(p){
-      if(rnd() < 0.18 && k > 0){ return; }
-      var count = k === 0 ? 2 : 3 + (rnd() < 0.5 ? 1 : 0);
-      for(var i = 0; i < count; i++){
-        var f = pick(MEALS[p]);
-        nutrition.push({ person: p, d: iso(day), day: short(day), meal: f[0],
-                         cal: f[1], p: f[2], c: f[3], f: f[4], sug: f[5] });
-      }
-    });
+  function act(id, kind, text, detail, file_to, due, watch){
+    return { id: id, kind: kind, text: text, detail: detail, done: false, file_to: file_to,
+             verdict: null, note: null, due: due, watch: !!watch };
   }
-  nutrition.sort(function(a, b){ return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-
-  var out = {
-    next_id: 9000,
+  var data = {
     transactions: txns,
     accounts: accounts,
+    account_kinds: account_kinds,
+    sub_flags: { 'Cloud Storage Plus': 'yes' },
     synced: label(today) + ' at 8:30 AM',
-    people: ['Alex', 'Sam'],
-    nutrition: nutrition,
-    recs: [
-      { person: 'Alex', dt: label(ago(3)),
-        body: 'Protein is steady, but dinners run late and heavy. Move the biggest meal to lunch '
-            + 'two days a week and add a vegetable to breakfast; sugar is fine as it is.' },
-      { person: 'Sam', dt: label(ago(6)),
-        body: 'Intake is on the light side on busy days, mostly from skipped lunches. Keep a '
-            + 'no-prep option at hand, like yogurt or a sandwich, so a gap does not become a skipped meal.' }
-    ],
     jobs: { counts: { application: 38, rejection: 14, interview: 3 } },
     todos: [
-      { id: 1, text: 'Renew car registration', done: false, detail: 'Due Oct 15 · online, about $180' },
-      { id: 2, text: 'Book the October haircut', done: false, detail: null },
+      { id: 1, text: 'Renew car registration', done: false, detail: 'Due ' + label(ago(-12)) + ' · online, about $180' },
+      { id: 2, text: 'Book a haircut', done: false, detail: null },
       { id: 3, text: 'Return the hiking boots', done: true, detail: 'REI · label printed' }
     ],
     backlog: [
@@ -165,17 +148,18 @@ window.TEDEMO = function(){
       { id: 5, text: 'Compare internet plans', done: false, detail: 'Current plan ends in January' }
     ],
     actions: [
-      { id: 10, kind: 'draft', text: 'Reply to Jordan about Saturday',
-        detail: 'Draft says: Saturday works, 9am at the trailhead?', done: false, file_to: null },
-      { id: 11, kind: 'bill', text: 'Water bill payment failed',
-        detail: '$64.20 · retry by ' + label(ago(-5)), done: false, file_to: 'Money/Out' },
-      { id: 12, kind: 'event_added', text: 'Dentist cleaning added',
-        detail: 'Family · ' + label(ago(-4)) + ', 3:30 PM', done: false, file_to: 'Save' },
-      { id: 13, kind: 'invite', text: 'Book club',
-        detail: label(ago(-11)) + ', 7:00 PM · waiting on your reply', done: false, file_to: null },
-      { id: 14, kind: 'subscription', text: 'Streaming price going up',
-        detail: '$15.49 to $17.99 from next month', done: false, file_to: 'Money/Out' }
+      act(11, 'bill', 'Water bill payment failed', '$64.20 · retry before the due date', 'Money',
+          ago(-5).toISOString()),
+      act(12, 'interview', 'Interview with Fabrikam Data', 'Video call · 45 minutes', 'Jobs',
+          ago(-2).toISOString()),
+      act(10, 'draft', 'Reply to Jordan about Saturday',
+          'Draft says: Saturday works, 9am at the trailhead?', null, null),
+      act(13, 'mail', 'School pickup moved to 2:15 on Friday', 'From the front office', 'Save', null, true),
+      act(14, 'invite', 'Book club', label(ago(-11)) + ', 7:00 PM · waiting on your reply', null, null),
+      act(15, 'followup', 'Follow up with Contoso Analytics', 'Applied 12 days ago, no answer yet',
+          'Jobs', null)
     ],
+    push_key: null,
     credit_postings: credit_postings,
     credits: credits,
     settlements: [
@@ -193,100 +177,119 @@ window.TEDEMO = function(){
         status: 'ongoing', asks_about: null, notes: null }
     ],
     settlement_statuses: ['ask', 'new', 'ongoing', 'done', 'skipped'],
+    settings: {},
+    usage: { cloudflare: { limit: 500, used: 64 }, db_bytes: 31e6, db_limit: 500 * 1024 * 1024 },
     problems: [
-      { tag: 'Sweep', txt: 'Email sweep finished with problems',
-        detail: 'Save/Jobs search timed out twice; it runs again tonight' },
-      { tag: 'Settlement', txt: 'Northwind Telecom data breach — claim closes in 9 days',
-        detail: 'up to $2,500 · File it from the Settlements card.' }
+      { tag: 'Settlement', txt: 'Northwind Telecom data breach: claim closes in 9 days',
+        detail: 'up to $2,500 · File it from the Class Action Claims card.' }
     ]
   };
-  return window.TEDEMOMORE(out, ago, iso, label);
-};
 
-/* ==========================================================================
-   The rest of the invented household: what the newer pages read.
-   Net worth (page_monarch_data), mail highlights (page_highlights), the
-   wedding's costs (page_wedding_data) and its shopping ticks (page_shop_get),
-   plus the settings, usage and push key page_data() now carries.
-   ========================================================================== */
-window.TEDEMOMORE = function(out, ago, iso, label){
-  out.settings = out.settings || {};
-  out.usage = { cloudflare: { limit: 500, used: 64 }, db_bytes: 31e6, db_limit: 500e6 };
-  out.push_key = null;
-  out.next_id = out.next_id || 900;
-
-  /* net worth: five accounts, a year of daily balances that drift upward */
+  /* ---- net worth: a year of daily balances that drift upward ---- */
   var ACCTS = [
-    ['a1', 'Checking', 'Northwind Bank', 6400, 3200],
-    ['a2', 'Savings', 'Northwind Bank', 18200, 9000],
-    ['a3', 'Brokerage', 'Contoso Invest', 24500, 15000],
-    ['a4', 'Gold', 'Card', -1350, -900],
-    ['a5', 'Everyday Visa', 'Card', -420, -300]
+    ['1', 'Checking', 'Northwind', 'checking', 6400, 3200],
+    ['5', 'Savings', 'Northwind', 'savings', 18200, 9000],
+    ['6', 'Brokerage', 'Contoso', 'investment', 24500, 15000],
+    ['2', 'Gold', 'AmEx', 'credit', -1350, -900],
+    ['3', 'Platinum', 'AmEx', 'credit', -2100, -1200],
+    ['4', 'Everyday Visa', 'Northwind', 'credit', -420, -300]
   ];
   var balances = [];
   for (var k = 365; k >= 0; k--) {
-    var d = iso(ago(k));
-    ACCTS.forEach(function(a, n){
-      var drift = a[3] - (a[3] - a[4]) * (k / 365);
-      var wobble = Math.sin((k + n * 11) / 9) * Math.abs(a[3]) * 0.03;
-      balances.push({ acct: a[0], d: d, bal: Math.round((drift + wobble) * 100) / 100 });
+    var day = iso(ago(k));
+    ACCTS.forEach(function(a, i){
+      var drift = a[4] - (a[4] - a[5]) * (k / 365);
+      var wobble = Math.sin((k + i * 11) / 9) * Math.abs(a[4]) * 0.03;
+      balances.push({ acct: a[0], d: day, bal: Math.round((drift + wobble) * 100) / 100 });
     });
   }
-  out.monarch = {
+  var monarch = {
     accounts: ACCTS.map(function(a){
-      return { id: a[0], name: a[1], kind: a[3] < 0 ? 'credit' : 'bank', owner: 'household',
-               bank: a[2], last4: null, balance: a[3], as_of: new Date().toISOString() };
+      return { id: a[0], name: a[1], label: accounts[a[0]], kind: a[3], owner: 'household',
+               bank: a[2], last4: null, balance: a[4], as_of: hoursAgo(3) };
     }),
     balances: balances
   };
 
-  out.highlights = [
-    { sender: 'school@example.com', n: 2, note: 'Field trip form due Friday',
-      at: ago(0).toISOString(), thread: 'demo-1' },
-    { sender: 'pharmacy@example.com', n: 1, note: 'Prescription ready for pickup',
-      at: ago(1).toISOString(), thread: 'demo-2' }
+  /* ---- mail: highlights and what the sweep labeled this week ---- */
+  var highlights = [
+    { sender: 'office@school.example.com', name: 'Front Office', n: 2,
+      note: 'Field trip form due Friday', at: hoursAgo(2), thread: 'demo-1' },
+    { sender: 'pharmacy@example.com', name: 'Corner Pharmacy', n: 1,
+      note: 'Prescription ready for pickup', at: hoursAgo(26), thread: 'demo-2' }
+  ];
+  var MAIL = [
+    ['orders@shop.example.com', 'Example Shop', 'Your order has shipped', 'Deliveries', 'Arriving Thursday. Track your package.'],
+    ['jobs@board.example.com', 'Job Board', 'New roles matching "data analyst"', 'Jobs', 'Five new roles near you this week.'],
+    ['deals@coffee.example.com', 'Harbor Coffee', '20% off this weekend', 'Coupons', 'Show this email at the counter.'],
+    ['billing@utility.example.com', 'City Water', 'Your statement is ready', 'Money', 'Amount due $64.20.'],
+    ['news@digest.example.com', 'Morning Digest', 'Five things to know today', 'Digest', 'The day in brief.'],
+    ['promo@prizes.example.net', 'Prize Center', 'You have been selected!', 'Junk', 'Claim your reward now.'],
+    ['june@family.example.com', 'June', 'Photos from Sunday', 'Family', 'Here are the pictures I promised.']
+  ];
+  var mailcheck = MAIL.map(function(r, i){
+    return { id: 'demo-msg-' + i, thread: 'demo-th-' + i, from: r[0], name: r[1], subject: r[2],
+             label: r[3], at: hoursAgo(5 + i * 9), flag: false, should: null, note: null, body: r[4] };
+  });
+
+  /* ---- bills typed in on the Bills card ---- */
+  var bills = [
+    { id: 41, name: 'Rent', amt: 2150, due: iso(ago(-6)), repeat: 'monthly' },
+    { id: 42, name: 'Car insurance', amt: 612, due: iso(ago(-2)), repeat: 'yearly' },
+    { id: 43, name: 'Dentist copay', amt: 40, due: iso(ago(-19)), repeat: null }
   ];
 
-  /* the wedding: Maya and Sam, the same invented couple as the wedding-tracker demo */
-  var groups = [
-    { id: 1, name: 'Fernbrook Lodge venue' }, { id: 2, name: 'Photography' },
-    { id: 3, name: 'Catering' }, { id: 4, name: 'Florist' }, { id: 5, name: 'Attire' },
-    { id: 20, name: 'Gifts' }
-  ];
-  function row(id, g, label_, amt, status, daysAgo, extra){
-    var r = { id: id, group_id: g, label: label_, amount: amt, status: status,
-              date_label: label(ago(daysAgo)), due_date: status === 'due' ? iso(ago(daysAgo)) : null,
-              details: null, in_bank: status !== 'due', part_num: null, part_total: null,
-              refundable: false, currency: 'USD', gift_via: null, gift_side: null };
-    for (var x in (extra || {})) { r[x] = extra[x]; }
-    return r;
+  return { next_id: 9000, data: data, cards: window.TEDEMOCARDS(), monarch: monarch,
+           highlights: highlights, mailcheck: mailcheck, bills: bills };
+};
+
+/* ==========================================================================
+   The card list (page_cards). Live it comes from the Master List of Cards and
+   decides which cards the gallery offers, what each is called and which page
+   it starts on.
+   ========================================================================== */
+window.TEDEMOCARDS = function(){
+  function c(id, page, sort, type, version, title, blurb, status){
+    return { id: id, kind: 'card', status: status || 'live', page: page, sort: sort, type: type,
+             version: version, title: title, blurb: blurb, source: null, template: null };
   }
-  var tx = [
-    row(1, 1, 'Venue deposit', 2500, 'paid', 120, { part_num: 1, part_total: 2 }),
-    row(2, 1, 'Venue balance', 2500, 'due', -20, { part_num: 2, part_total: 2 }),
-    row(3, 1, 'Damage deposit', 800, 'paid', 60, { refundable: true }),
-    row(4, 2, 'Photographer retainer', 900, 'paid', 95),
-    row(5, 2, 'Photographer balance', 1800, 'due', -6),
-    row(6, 3, 'Catering deposit', 1200, 'paid', 70),
-    row(7, 3, 'Catering final count', 2650, 'due', 3),
-    row(8, 4, 'Florist', 640, 'paid', 30),
-    row(9, 5, 'Dress alterations', 280, 'paid', 14),
-    row(10, 20, 'Gift from Grandma June', 1500, 'received', 40, { gift_via: 'check', gift_side: 'bride' }),
-    row(11, 20, 'Gift from the Parks', 300, 'received', 9, { gift_via: 'Zelle', gift_side: 'groom' })
+  return [
+    c('balance.spending', 'history', 1, 'Spending', 'Heatmap', 'Daily Spending, Last 4 Weeks',
+      'Four weeks of days shaded by spend, with each week total.'),
+    c('money.categories', 'history', 2, 'Money', 'Spend by category', 'Monthly Spend by Category',
+      'Bars by category for the month, income last.'),
+    c('money.transactions', 'history', 3, 'Money', 'Transactions', 'Transactions by Month and Account',
+      'The ledger by day; tap a row to rename or recategorize. An account bar filters it by account.'),
+    c('networth.trend', 'history', 4, 'Net Worth', 'Trend', 'Net Worth Over Time', 'Net worth over time.'),
+    c('alerts.jobs', 'history', 5, 'Job Tracking', 'Counts', 'Job Applications Tally',
+      'Applications, rejections and interviews, all-time.'),
+    c('alerts.subs', 'history', 7, 'Subscriptions', 'List', 'Subscriptions and Monthly Cost',
+      'Monthly and yearly charges found in the bank rows, plus any merchant you confirm, with what each costs per month.'),
+    c('money.full', 'history', -1, 'Money', 'Whole card', 'Monthly Money Overview',
+      'Month, categories and ledger in one card. Hidden from the gallery; kept for saved layouts.'),
+    c('alerts.action', 'now', 1, 'Requires Action', 'List', 'Action Items: Mail, Bills and Jobs',
+      'Mail items, bills, interviews, job follow-ups and settlement problems. Tap to cross off.'),
+    c('alerts.todo', 'now', 2, 'To Do', 'List', 'My To-Do List', 'Your own list, with a backlog behind it.'),
+    c('alerts.highlights', 'now', 3, 'Highlights', 'List', 'Mail Highlights',
+      'Mail worth knowing but not worth a push, kept 7 days or until dismissed.'),
+    c('alerts.mailcheck', 'now', 4, 'Mail Check', 'List', 'Mail Sorting Review',
+      'What the mail sweep labeled in the last 7 days, to check it.'),
+    c('money.figures', 'now', 6, 'Money', 'In, out and net', 'Month In, Out and Net',
+      'In, out and net for one month.'),
+    c('networth.total', 'now', 7, 'Net Worth', 'Total', 'Net Worth Today', 'Assets against debts, one total.'),
+    c('fx.exchange', 'now', 8, 'Exchange', 'Chart', 'Currency Exchange Timing',
+      'When to convert between any two currencies.'),
+    c('balance.paycheck', 'now', 9, 'Paycheck', 'Last and next', 'Paycheck Last and Next',
+      'The regular paycheck found in the income rows: the last deposit and the next one expected.'),
+    c('balance.accounts', 'now', 10, 'Balances', 'By account', 'Account Balances',
+      'What every linked account holds right now, with a total.'),
+    c('balance.week', 'now', 12, null, null, 'Weekly Spend vs Cap',
+      'Spend so far this week against the weekly cap, with days left.', 'planned'),
+    c('balance.credits', 'ahead', 1, 'Credits', 'List', 'Card Credits Left to Use',
+      'Card credits with what is claimed and the days left.'),
+    c('alerts.settlements', 'ahead', 3, 'Settlements', 'List', 'Class Action Claims',
+      'Class actions you likely qualify for, with the deadline and claim link.'),
+    c('alerts.bills', 'ahead', 4, 'Bills Due', 'List', 'Bills Due Soon',
+      'What is owed, soonest first: bills typed in, monthly utility charges from the bank rows, and bill items from the mail.')
   ];
-  function sum(f){ return tx.filter(f).reduce(function(a, t){ return a + t.amount; }, 0); }
-  var paid = sum(function(t){ return t.status === 'paid'; });
-  var due = sum(function(t){ return t.status === 'due'; });
-  out.wedding = {
-    money: { paid: paid, due: due, committed: paid + due,
-             received: sum(function(t){ return t.status === 'received'; }) },
-    transactions: tx,
-    tx_groups: groups,
-    money_promised: [
-      { id: 31, amount: 1000, label: 'Grandma June promised toward catering', date_label: 'before the day',
-        details: null, group_id: 20, covers_group_id: 3, is_estimate: false, vendor: null }
-    ]
-  };
-  out.shop = {};
-  return out;
 };

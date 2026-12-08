@@ -130,3 +130,70 @@ ul.todos li:first-child .todo-item{border-top:0}
 /* ===== a deadline on a Requires Action item ===== */
 .act-due{display:block;margin-top:2px;font-size:12px;color:var(--ink-2)}
 .act-due.soon{color:var(--warn);font-weight:700}
+
+/* ===== the two sheets on app open (alerts.js) ===== */
+/* Credits Ending from the top, Categorize from the bottom. Each has an x. */
+.sheet-back{position:fixed;inset:0;z-index:34;background:rgba(54,48,42,.35)}
+.sheet{position:fixed;left:0;right:0;z-index:35;max-width:680px;margin:0 auto;
+  max-height:80vh;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);
+  padding:0 16px;transition:transform .2s ease}
+.sheet-top{top:0;padding-top:env(safe-area-inset-top);border-radius:0 0 16px 16px;
+  box-shadow:0 10px 30px -12px rgba(54,48,42,.45)}
+.sheet-top.away{transform:translateY(-105%)}
+.sheet-bot{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0;
+  box-shadow:0 -10px 30px -12px rgba(54,48,42,.45)}
+.sheet-bot.away{transform:translateY(105%)}
+.sheet-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;
+  padding:14px 0 10px;background:var(--paper)}
+.sheet-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.sheet-title h2{flex:none;font-size:18px}
+.sheet-sub{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.sheet-x{flex:none;width:36px;height:36px;font:inherit;font-size:24px;line-height:1;
+  cursor:pointer;color:var(--ink-2);background:var(--sunk);border:0;border-radius:10px}
+.sheet-body{padding:0 0 12px}
+.sheet-credit{display:block;width:100%;text-align:left;font:inherit;cursor:pointer;
+  color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px;margin-top:8px}
+.sheet-credit .todo-text{font-weight:600}
+.sheet-bot .act-uncat{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 14px 0}
+.sheet-bot .cat-pick,.sheet-bot .uncat-acts{padding-left:0}
+.sheet-pill{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:19;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  color:var(--on-ink);background:var(--ink);border:1px solid var(--ink);border-radius:999px;
+  padding:9px 18px;box-shadow:0 8px 20px -8px rgba(54,48,42,.7)}
+body.editing .sheet,body.editing .sheet-back,body.editing .sheet-pill{display:none!important}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+
+/* ===== notifications flip ===== */
+.notify-flip{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;font-size:14px;color:var(--muted,#6b5f52)}
+.notify-flip button{position:relative;width:46px;height:28px;border-radius:14px;border:0;padding:0;background:#c9c0b2;cursor:pointer;transition:background .15s}
+.notify-flip button::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.notify-flip button[aria-checked="true"]{background:#3a352d}
+.notify-flip button[aria-checked="true"]::after{transform:translateX(18px)}
+
+/* ===== Mail Check ===== */
+ul.mc{list-style:none;margin:0;padding:0}
+ul.mc:empty{display:none}
+.mc-row{padding:14px 0;border-top:1px solid var(--line-2)}
+.mc-row:first-child{border-top:0;padding-top:0}
+.mc-top{display:flex;align-items:flex-start;gap:10px}
+select.mc-pick{flex:none;max-width:9.5em;font:inherit;font-size:11px;letter-spacing:.04em;text-transform:uppercase;
+  background:var(--sunk);color:var(--ink-2);border:0;border-radius:6px;padding:6px 22px 6px 9px;margin-top:2px;
+  -webkit-appearance:none;appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 12px) 55%,calc(100% - 8px) 55%;background-size:4px 4px;background-repeat:no-repeat}
+.mc-row.changed{background:var(--warn-soft);margin:0 -18px;padding-left:18px;padding-right:18px}
+.mc-note{display:block;width:100%;margin-top:10px;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+section.mc-card{overflow:visible}
+.mc-card .stick .card-head{border-bottom:0}
+.mc-card .tabs{padding:0 18px 13px}
+.mc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--tan)}
+.mc-tab .mc-dot:not([style]){background:var(--tan)}
+.mc-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.mc-main .todo-text{font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.mc-body{margin-top:3px;font-size:12px;line-height:1.4;color:var(--ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.mc-flag{margin:8px 0 0 0;padding:8px 10px;border-radius:8px;background:var(--out-soft);color:var(--out);font-size:13px;line-height:1.4}
+.mc-all[disabled]{opacity:.4;cursor:default}
+.mc-open{color:var(--accent);text-decoration:none}
+select.mc-pick option{color:#000;background:#fff;text-transform:none}

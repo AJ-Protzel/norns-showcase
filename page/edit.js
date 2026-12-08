@@ -45,16 +45,13 @@ var TEEDIT = (function(){
 
   var foot = el('div', 'edit-foot');
   var resetBtn = el('button', 'edit-btn quiet', 'Reset layout');
-  var outBtn = el('button', 'edit-btn quiet', 'Sign out');
-  resetBtn.type = outBtn.type = 'button';
+  resetBtn.type = 'button';
   foot.appendChild(resetBtn);
-  foot.appendChild(outBtn);
   document.getElementById('pages').after(foot);
   resetBtn.addEventListener('click', function(){
     if(!window.confirm('Put every page and card back the way they started?')){ return; }
     TELAYOUT.reset();
   });
-  outBtn.addEventListener('click', function(){ document.getElementById('signout').click(); });
 
   function enter(){
     if(editing){ return; }
@@ -77,20 +74,13 @@ var TEEDIT = (function(){
     TELAYOUT.flush();
   }
 
-  /* Add card has nowhere to go on the Wedding page */
-  function pageKind(){
-    var p = TELAYOUT.page();
-    addBtn.style.visibility = p && p.kind === 'wedding' ? 'hidden' : '';
-  }
-  document.addEventListener('tepage', pageKind);
-
   /* ---- long press on blank space opens edit mode ----
      Blank is anything that is not a control or a card's content; a card's
      title bar counts as blank, as holding a widget does on a phone. Moving
      the finger cancels it, so scrolling never opens edit mode. */
   function blank(t){
     if(document.getElementById('app').hidden){ return false; }
-    if(t.closest('#signin, .gal-sheet, .gal-back, .chrome, iframe, .subnav')){ return false; }
+    if(t.closest('#signin, .set-sheet, .gal-sheet, .gal-back, .chrome')){ return false; }
     if(t.closest('button, a, input, select, textarea, label, summary')){ return false; }
     if(t.closest('.card-head')){ return true; }
     if(t.closest('section.card')){ return false; }
@@ -175,7 +165,7 @@ var TEEDIT = (function(){
       }
     });
   }
-  document.addEventListener('telayout', function(){ decorate(); pageKind(); });
+  document.addEventListener('telayout', decorate);
 
   /* ---- the layout, as edits see it ---- */
   function where(M, card){
@@ -274,7 +264,7 @@ var TEEDIT = (function(){
     }
     mergeOff();
     var page = document.querySelector('#pages > .page:not([hidden])');
-    if(page && !page.hasAttribute('data-kind') && under.closest('#app')){
+    if(page && under.closest('#app')){
       var cards = page.querySelectorAll(':scope > section.card');
       var last = cards[cards.length - 1];
       d.target = {end: page.getAttribute('data-pid')};
@@ -322,7 +312,7 @@ var TEEDIT = (function(){
     var fresh = {id: uid('s'), w: moved};
     if(t.tab || t.end){
       var pg = M.pages.filter(function(p){ return p.id === (t.tab || t.end); })[0];
-      if(!pg || pg.kind === 'wedding'){ return; }
+      if(!pg){ return; }
       pg.slots.push(fresh);
     } else {
       var page = M.pages.filter(function(p){ return p.id === tpage; })[0];
@@ -397,7 +387,7 @@ var TEEDIT = (function(){
     ev.stopPropagation();
     var pid = x.closest('.ptab').getAttribute('data-pid');
     var M = L(), p = M.pages.filter(function(q){ return q.id === pid; })[0];
-    if(!p || p.kind === 'wedding'){ return; }
+    if(!p){ return; }
     var n = (p.slots || []).length;
     if(!window.confirm('Delete the page "' + p.name + '"' + (n ? ' and its ' + n + (n === 1 ? ' card?' : ' cards?') : '?'))){ return; }
     M.pages = M.pages.filter(function(q){ return q.id !== pid; });
@@ -560,78 +550,85 @@ var TEEDIT = (function(){
     return h;
   }
 
-  /* the card types, each with how many versions it has */
+  /* One long list grouped History, Now, Ahead, the page each card sits on in
+     the master artifact (cards.js). Before the list loads, or for a card it
+     does not place, there is one group, Cards. */
   function gallery(){
     if(!editing){ enter(); }
-    var p = TELAYOUT.page();
-    if(p && p.kind === 'wedding'){ return; }
     clearPreviews();
     sheet.textContent = '';
     sheet.appendChild(sheetHead('Add card'));
-    var types = [];
-    TEW.order.forEach(function(id){
-      var t = TEW.defs[id].type;
-      if(types.indexOf(t) === -1){ types.push(t); }
+    var offer = offered(), placed = {}, groups = [];
+    (window.TECARDS ? TECARDS.pages() : []).forEach(function(g){
+      var ids = offer.filter(function(id){ return TECARDS.page(id) === g.id; });
+      ids.forEach(function(id){ placed[id] = true; });
+      groups.push({name: g.name, sub: g.sub, ids: ids});
     });
-    var list = el('div', 'gal-types');
-    types.forEach(function(t){
-      var ids = TEW.order.filter(function(id){ return TEW.defs[id].type === t; });
-      var b = el('button', 'gal-type');
-      b.type = 'button';
-      b.appendChild(el('span', 'gal-type-name', t));
-      b.appendChild(el('span', 'gal-type-n', ids.length === 1 ? '1 version' : ids.length + ' versions'));
-      b.addEventListener('click', function(){ versions(t, ids); });
-      list.appendChild(b);
+    groups.push({name: 'Cards', sub: '', ids: offer.filter(function(id){ return !placed[id]; })});
+    groups.forEach(function(g){
+      if(!g.ids.length){ return; }
+      var h = el('p', 'gal-group');
+      h.appendChild(el('span', '', g.name));
+      if(g.sub){ h.appendChild(el('span', 'gal-group-sub', g.sub)); }
+      sheet.appendChild(h);
+      g.ids.forEach(item);
     });
-    sheet.appendChild(list);
+    /* cards the master artifact lists that are not built yet */
+    var soon = window.TECARDS ? TECARDS.coming() : [];
+    if(soon.length){
+      sheet.appendChild(el('p', 'gal-group', 'Coming'));
+      soon.forEach(function(r){
+        var row = el('div', 'gal-soon');
+        row.appendChild(el('span', 'gal-type-name', r.title));
+        if(r.blurb){ row.appendChild(el('span', 'gal-type-n', r.blurb)); }
+        sheet.appendChild(row);
+      });
+    }
     reopen();
     sheet.scrollTop = 0;
   }
 
-  /* one type's versions, drawn live with the data already on the page */
-  function versions(type, ids){
-    clearPreviews();
-    sheet.textContent = '';
-    sheet.appendChild(sheetHead(type, gallery));
-    if(ids.length > 1){
-      var all = el('button', 'edit-btn gal-all', 'Add all ' + ids.length + ' as one swipe card');
-      all.type = 'button';
-      all.addEventListener('click', function(){
-        addFresh(ids.map(function(t){ return {id: uid('c'), t: t}; }));
-      });
-      sheet.appendChild(all);
+  /* what the gallery offers: the cards with code, as the master artifact lists
+     them (all of them while it has not loaded) */
+  function offered(){
+    return window.TECARDS ? TECARDS.offered(TEW.order) : TEW.order;
+  }
+  function typeOf(id){
+    return window.TECARDS ? TECARDS.type(id, TEW.defs[id].type) : TEW.defs[id].type;
+  }
+
+  /* one card, drawn live with the data already on the page */
+  function item(t){
+    var d = TEW.defs[t];
+    var it = el('div', 'gal-item');
+    var head = el('div', 'gal-label');
+    head.appendChild(el('span', '', TEW.name(t)));
+    head.appendChild(el('span', 'gal-hint', 'Drag onto the page, or tap to add'));
+    if(window.TECARDS && TECARDS.blurb(t)){ it.appendChild(el('p', 'gal-blurb', TECARDS.blurb(t))); }
+    it.appendChild(head);
+    var m = TEW.make(t, null, null, true);
+    if(m){
+      previews.push(m);
+      var prev = el('div', 'gal-prev');
+      prev.appendChild(m.el);
+      it.appendChild(prev);
     }
-    ids.forEach(function(t){
-      var d = TEW.defs[t];
-      var item = el('div', 'gal-item');
-      var head = el('div', 'gal-label');
-      head.appendChild(el('span', '', d.version));
-      head.appendChild(el('span', 'gal-hint', 'Drag onto the page, or tap to add'));
-      item.appendChild(head);
-      var m = TEW.make(t, null, null, true);
-      if(m){
-        var prev = el('div', 'gal-prev');
-        prev.appendChild(m.el);
-        item.appendChild(prev);
-      }
-      sheet.appendChild(item);
-      item.addEventListener('pointerdown', function(ev){
-        if(ev.button > 0){ return; }
-        holdToDrag(ev, function(e){
-          var look = item.querySelector('.gal-prev > section.card') || item;
-          sheet.classList.add('away');
-          back.hidden = true;
-          lift({fresh: [{id: uid('c'), t: t}]}, e, look);
-        }, function(){ addFresh([{id: uid('c'), t: t}]); });
-      });
+    sheet.appendChild(it);
+    it.addEventListener('pointerdown', function(ev){
+      if(ev.button > 0){ return; }
+      holdToDrag(ev, function(e){
+        var look = it.querySelector('.gal-prev > section.card') || it;
+        sheet.classList.add('away');
+        back.hidden = true;
+        lift({fresh: [{id: uid('c'), t: t}]}, e, look);
+      }, function(){ addFresh([{id: uid('c'), t: t}]); });
     });
-    sheet.scrollTop = 0;
   }
 
   function addFresh(ws){
     var M = L(), pid = TELAYOUT.current();
     var pg = M.pages.filter(function(p){ return p.id === pid; })[0];
-    if(!pg || pg.kind === 'wedding'){ return; }
+    if(!pg){ return; }
     pg.slots.push({id: uid('s'), w: ws});
     closeSheet();
     TELAYOUT.set(M);
